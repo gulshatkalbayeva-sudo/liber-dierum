@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>atlas · gunshot's diary</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly school atlas, calm and encouraging
+   IDEA: an atlas page plus a stack of flashcards
+   PICTURE: the world map itself, large, with the country lit up
+   COLOUR and TYPE: ocean blue fields, sandy land, coral accent; Rubik titles, Manrope text
+   LAYOUT: map + card on top, region filter and flag grid below; stacks on phones */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfaf6,#0f1820);--ink:light-dark(#18232d,#e9eef2);--mute:light-dark(#5b6873,#9aa9b5);
+--sea:light-dark(#cfe5f3,#14324a);--land:light-dark(#efe2c4,#3a4a55);--land2:light-dark(#e2d5b6,#2f3d47);--line:light-dark(#ffffff,#0f1820);
+--ocean:light-dark(#1f6fa8,#4fa3dc);--acc:#e8553d;--ok:light-dark(#1f8a55,#4cc58a);--bad:light-dark(#c8372a,#ff7a6b);
+--card:light-dark(#ffffff,#16222c);--chip:light-dark(#eef3f7,#1d2b37);--bd:light-dark(#dde3e8,#263643)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rubik,system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{background:var(--ocean);color:#fff;padding:18px max(5vw,16px) 0}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(26px,4vw,40px)}
+header p{margin:4px 0 0;opacity:.85;font-size:15px}
+.tabs{display:flex;gap:6px;max-width:1240px;margin:14px auto 0}
+.tabs a{flex:1 1 0;max-width:220px;text-align:center;padding:12px 6px;font-size:15px;border-radius:14px 14px 0 0;color:#fff;text-decoration:none;font-weight:700;background:rgba(255,255,255,.14)}
+.tabs a.on{background:var(--bg);color:var(--ink)}
+.hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.lang{display:flex;background:rgba(255,255,255,.16);border-radius:99px;padding:3px}.lang button{border:0;background:none;color:#fff;font-weight:700;font-size:14px;min-width:44px;min-height:36px;border-radius:99px}.lang button.on{background:#fff;color:var(--ocean)}
+.prog{font-size:14px;background:rgba(255,255,255,.16);border-radius:99px;padding:6px 12px;white-space:nowrap}
+main{max-width:1240px;margin:0 auto;padding:20px max(5vw,16px) 48px}
+.stage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.fig{position:relative;height:clamp(280px,min(56vh,105vw),520px);background:var(--sea);border-radius:18px;overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+.fig path{fill:var(--land2);stroke:var(--line);stroke-width:.6;vector-effect:non-scaling-stroke;transition:fill .25s}
+.fig path.c{fill:var(--land)}
+.fig path.hl{fill:var(--acc)}
+.fig path.ok{fill:var(--ok)}
+.fig path.bad{fill:var(--bad)}
+.pickable path.c:hover{fill:light-dark(#d9c693,#51636f)}
+.mk{cursor:pointer}.mk .hit{fill:transparent}.mk .dot{fill:var(--land);stroke:var(--ocean);stroke-width:1.6}.mk.hl .dot{fill:var(--acc);stroke:#fff}.mk.ok .dot{fill:var(--ok);stroke:#fff}.mk.bad .dot{fill:var(--bad);stroke:#fff}.pickable .mk:hover .dot{fill:light-dark(#d9c693,#51636f)}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.zoom button{width:44px;height:44px;border-radius:12px;border:0;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:22px;font-weight:700}
+.maptip{position:absolute;left:12px;top:10px;font-size:13px;background:var(--card);padding:4px 10px;border-radius:99px;z-index:2;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.flag{display:block;width:100%;aspect-ratio:3/2;object-fit:contain;border-radius:6px;background:var(--chip)}img.flag{background:none;border-radius:0;filter:drop-shadow(0 0 .5px rgba(0,0,0,.5)) drop-shadow(0 4px 8px rgba(0,0,0,.12))}
+.card .flag{max-width:260px}
+.card h2{font-size:clamp(28px,3.4vw,40px)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
+dt{color:var(--mute)}dd{margin:0;font-weight:700}
+.med{display:flex;flex-direction:column;gap:6px}.med>b{font-size:13px;color:var(--ocean)}.bk{font-weight:600}.bk i{font-style:normal;font-weight:700}.med small{color:var(--mute);font-size:13px}.mrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.m{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:18px}.m i{width:16px;height:16px;border-radius:50%;display:inline-block;box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}.m i.g{background:#e0b11f}.m i.s{background:#b4bcc4}.m i.b{background:#c07a43}
+.panel.wide{max-width:1100px}.regs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}.reg{text-align:left;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--card);display:flex;flex-direction:column;gap:6px}.reg.on{border-color:var(--ocean);box-shadow:0 0 0 2px var(--ocean)}.reg b{font-family:Rubik,sans-serif;font-size:18px}.reg span,.reg small{color:var(--mute);font-size:14px}.reg .bar{margin:0}.reg .bar i{background:var(--ok)}
+.lh{font-size:clamp(24px,3vw,32px);margin:24px 0 12px}.lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.les{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;text-align:left;padding:14px;border:1px solid var(--bd);border-radius:16px;background:var(--card)}.les .ln{font-family:Rubik,sans-serif;font-weight:700;font-size:18px}.les .ls{font-weight:700;font-size:14px;color:var(--acc);white-space:nowrap}.les.done .ls{color:var(--ok)}.les .lf{grid-column:1/-1;display:flex;gap:6px}.les .lf .flag{width:40px}.les .lnames{grid-column:1/-1;color:var(--mute);font-size:14px;line-height:1.35}.les.next{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.steps{display:flex;gap:6px;margin:12px 0 16px}.steps i{flex:1;height:6px;border-radius:99px;background:var(--chip)}.steps i.done{background:var(--ok)}.steps i.on{background:var(--acc)}.steps i.t{flex:1.6}
+.lcard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:start}#lbody{display:flex;flex-direction:column;gap:14px}#lbody .q{margin:0}.flag.big{max-width:240px}.cname{font-size:clamp(30px,4vw,44px)}#smap{height:clamp(240px,42vh,420px)}
+.tip{padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,var(--card));border:1px solid color-mix(in srgb,var(--acc) 40%,transparent)}.tip b{display:block;font-size:13px;color:var(--acc)}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;color:var(--ocean)}
+.mi{display:flex;gap:10px;align-items:center;border:1px solid var(--bd);background:var(--chip);border-radius:12px;padding:8px}.mi .flag{width:54px;height:36px;flex:none}.mi small{display:block;color:var(--mute)}
+@media(max-width:800px){.lcard{grid-template-columns:minmax(0,1fr)}}
+.seg{display:flex;background:var(--chip);border:1px solid var(--bd);border-radius:99px;padding:4px;max-width:420px;margin:0 auto 16px}.seg button{flex:1;min-height:44px;border:0;background:none;font-weight:700;border-radius:99px}.seg button.on{background:var(--ink);color:var(--bg)}
+.fact{margin:0;padding:12px 14px;background:var(--chip);border-radius:12px}
+.fact b{display:block;font-size:13px;color:var(--ocean)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--bd);background:var(--chip);font-weight:700}
+.btn.main{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:26px 0 14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:40px;padding:8px 14px;border-radius:99px;border:1px solid var(--bd);background:var(--chip);font-weight:600;font-size:15px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.search{flex:1 1 220px;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.tile{position:relative;border:1px solid var(--bd);background:var(--card);border-radius:14px;padding:10px;text-align:left;display:flex;flex-direction:column;gap:8px}
+.tile span{font-weight:600;font-size:14px;line-height:1.25}
+.tile.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.tile.known::after{content:"✓";position:absolute;top:4px;right:6px;background:var(--ok);color:#fff;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px;max-width:820px;margin:0 auto}
+.panel h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+.panel h3{font-size:17px;margin:18px 0 8px}
+.muted{color:var(--mute);font-size:15px}
+.bar{height:8px;background:var(--chip);border-radius:99px;overflow:hidden;margin-bottom:14px}.bar i{display:block;height:100%;background:var(--acc);transition:width .3s}
+.q{font-family:Rubik,sans-serif;font-size:clamp(22px,3vw,30px);font-weight:700;margin:6px 0 14px;text-wrap:balance}
+.qflag{max-width:300px;margin:0 auto 16px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{min-height:56px;padding:12px;border-radius:14px;border:2px solid var(--bd);background:var(--chip);font-weight:700;font-size:16px}
+.opt.f{padding:8px;background:var(--card)}
+.opt.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--card))}
+.opt.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 18%,var(--card))}
+.fb{margin-top:14px;padding:14px;border-radius:14px;background:var(--chip)}
+.fb strong{font-size:18px}
+#qmapw{margin-top:14px}#qmapw .fig{height:clamp(300px,min(64vh,125vw),600px)}
+.big{font-family:Rubik,sans-serif;font-size:clamp(44px,8vw,72px);font-weight:700;line-height:1}
+.miss{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.miss button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--bd);background:var(--chip);border-radius:12px;padding:8px}
+.miss .flag{width:54px;height:36px;flex:none;border-radius:4px}
+.miss small{display:block;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+[hidden]{display:none!important}
+@media(max-width:800px){.stage{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.card .flag{max-width:200px}.opts{gap:8px}.qflag{max-width:240px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ===== skin ===== */
+:root{--bg:light-dark(#fbf8f1,#1f1813);--ink:light-dark(#1c1612,#f1e6d3);--mute:light-dark(#6e6257,#b5a691);
+--sea:light-dark(#dce6e4,#26313a);--land:light-dark(#f4ead6,#6a5846);--land2:light-dark(#e6d8b8,#4c3f32);--line:light-dark(#5a3a26,#c99a72);
+--ocean:light-dark(#4a3426,#e3c9a6);--acc:#6F7C3A;--ok:light-dark(#4f7a2c,#9bc76a);--bad:light-dark(#a8353a,#ef8a8f);
+--card:light-dark(#fbf8f1,#241c16);--chip:light-dark(#efe4cc,#30261f);--bd:light-dark(#1c1612,#8d7d6a);--btn:light-dark(#d6d9b4,#3b3a2a)}
+html.gd-light{color-scheme:light!important}html.gd-dark{color-scheme:dark!important}
+body{font:15px/1.5 Arial,Helvetica,sans-serif;background:var(--bg) repeating-linear-gradient(0deg,transparent 0 23px,light-dark(rgba(120,100,70,.06),rgba(255,240,220,.035)) 23px 24px)}
+h1,h2,h3,.q,.big,.les .ln,.reg b,.cname{font-family:Arial,Helvetica,sans-serif!important;letter-spacing:-.02em}
+header{background:var(--bg);color:var(--ink);padding-top:14px;border-bottom:2px solid var(--bd);position:relative}
+header h1{font-size:clamp(36px,6vw,64px);font-weight:700;letter-spacing:-.04em}
+header h1:after{content:"."}
+header p{opacity:1;color:var(--mute)}
+.gdcat{position:absolute;right:max(5vw,16px);top:6px;width:74px;height:74px;image-rendering:pixelated}
+.gdcat .stm rect{animation:gdstm 2.2s steps(4) infinite}.gdcat .stm rect:nth-child(2){animation-delay:.7s}.gdcat .stm rect:nth-child(3){animation-delay:1.4s}
+@keyframes gdstm{0%{transform:translateY(0);opacity:0}25%{opacity:.9}100%{transform:translateY(-5px);opacity:0}}
+.top{padding-right:90px}
+.tabs a{background:var(--btn);color:var(--ink);border:1px solid var(--bd);border-bottom:0;border-radius:0!important;font-weight:400;font-size:14px;transition:.3s}
+.tabs a:hover{background:var(--acc);color:#fbf8f1}
+.tabs a.on{background:var(--acc);color:#fbf8f1;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.lang{background:var(--chip);border:1px solid var(--bd);border-radius:0!important}.lang button{color:var(--ink);border-radius:0!important}.lang button.on{background:var(--acc);color:#fbf8f1}
+.prog{background:var(--chip);border:1px solid var(--bd);border-radius:0!important;color:var(--ink)}
+.fig,.card,.panel,.reg,.les,.btn,.chip,.opt,.tile,.seg,.seg button,.fb,.fact,.tip,.mi,.miss button,.search,.zoom button,.maptip,.bar,.bar i,.steps i,.flag,.m i{border-radius:0!important}
+.card,.panel,.reg,.les,.tile{border:2px solid var(--bd);box-shadow:4px 4px 0 light-dark(rgba(28,22,18,.12),rgba(0,0,0,.35))}
+.reg.on,.les.next,.tile.cur{box-shadow:4px 4px 0 var(--acc);border-color:var(--bd)}
+.fig{border:2px solid var(--bd);background:var(--sea) radial-gradient(light-dark(rgba(74,52,38,.12),rgba(255,240,220,.06)) 1px,transparent 1.4px) 0 0/14px 14px}
+.btn{background:var(--btn);border:1px solid var(--bd);font-weight:400;font-size:14px;transition:.25s}.btn:hover{background:var(--ink);color:var(--bg)}
+.btn.main{background:var(--acc);border-color:var(--bd);color:#fbf8f1}.btn.done{background:var(--ok);border-color:var(--bd)}
+.seg{background:var(--chip);border:1px solid var(--bd)}.seg button.on{background:var(--acc);color:#fbf8f1}
+.chip{background:var(--btn);border:1px solid var(--bd);font-weight:400}.chip.on{background:var(--acc);color:#fbf8f1;border-color:var(--bd)}
+.opt{border:2px solid var(--bd);background:var(--chip);font-weight:700}.opt:hover{background:light-dark(#e6ead2,#2c311c)}
+.tip{background:light-dark(#fff6e2,#2b2418);border:1px dashed var(--bd)}.tip b{color:var(--acc)}
+.fact{background:var(--chip);border:1px solid var(--bd)}.fact b,.med>b,details summary{color:var(--acc)}
+.bar{background:var(--chip);border:1px solid var(--bd);height:10px}.bar i{background:linear-gradient(180deg,#f4e7d1 0 2px,#6b4a33 2px,#4a3426)}
+.steps i{background:var(--chip);border:1px solid var(--bd)}.steps i.done{background:var(--ok)}.steps i.on{background:var(--acc)}
+.les .ls{color:var(--acc)}.les.done .ls{color:var(--ok)}
+.tile.known::after{border-radius:0;background:var(--acc)}
+.zoom button{background:var(--btn);border:1px solid var(--bd);box-shadow:2px 2px 0 var(--bd)}
+.maptip{background:var(--bg);border:1px solid var(--bd)}
+.mk .dot{stroke:var(--ocean)}
+.fig path{stroke-width:.9}
+.gdback{display:inline-block;margin:0 0 10px;font-size:13px;color:var(--ink);text-decoration:underline}
+:focus-visible{outline:2px dashed var(--acc)}
+@media(prefers-reduced-motion:reduce){.gdcat .stm rect{animation:none}}
+
+/* ===== manuscript skin ===== */
+:root{color-scheme:light!important;--bg:#f3e6c4;--ink:#2a1a0e;--mute:#6b4a2a;--sea:#d9e2d6;--land:#efe0bb;--land2:#e2cd9c;--line:#8a2a1c;--ocean:#1f3a6b;--acc:#8a2a1c;--ok:#3f6b3a;--bad:#8a2a1c;--card:#f6ead0;--chip:#ead9b0;--bd:#8a2a1c;--btn:#ead9b0}
+html:not(.gd-light){color-scheme:light}
+body{font:17px/1.5 "IM Fell English",Cardo,serif;background:radial-gradient(ellipse at 40% 30%,#f6ead0,#e8d4a6 70%)}
+h1,h2,h3,.q,.big,.les .ln,.reg b,.cname{font-family:"IM Fell English",serif!important}
+header h1{font-family:UnifrakturMaguntia,serif!important;text-transform:none;text-shadow:none;color:#8a2a1c}
+.tabs a.on,.tabs a:hover,.btn.main,.seg button.on,.chip.on,.lang button.on{background:#8a2a1c;color:#f6ead0}
+.card,.panel,.reg,.les,.tile{border:3px double #8a2a1c;box-shadow:none}
+.reg.on,.les.next,.tile.cur{border-color:#1f3a6b;box-shadow:0 0 0 2px #c9a227}
+.fig{border:3px double #8a2a1c;background:#d9e2d6}
+.bar i{background:#8a2a1c}
+.tip{background:#f6ead0;border:1px dashed #8a2a1c}.tip b{color:#8a2a1c}
+.gdcat{display:none}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<script>try{const t=localStorage.getItem('liber-theme');if(t==='dark'||t==='light')document.documentElement.classList.add('gd-'+t)}catch(e){}addEventListener('storage',e=>{if(e.key==='liber-theme'){document.documentElement.classList.remove('gd-dark','gd-light');if(e.newValue)document.documentElement.classList.add('gd-'+e.newValue)}})</script>
+</head>
+<body>
+<header>
+  <svg class="gdcat" viewBox="0 0 22 15" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="3" height="1" fill="#050b08"/><rect x="11" y="0" width="3" height="1" fill="#050b08"/><rect x="19" y="0" width="1" height="1" fill="#050b08"/><rect x="2" y="1" width="1" height="1" fill="#050b08"/><rect x="3" y="1" width="3" height="1" fill="#eafff2"/><rect x="6" y="1" width="1" height="1" fill="#050b08"/><rect x="10" y="1" width="1" height="1" fill="#050b08"/><rect x="11" y="1" width="3" height="1" fill="#eafff2"/><rect x="14" y="1" width="1" height="1" fill="#050b08"/><rect x="18" y="1" width="1" height="1" fill="#050b08"/><rect x="19" y="1" width="1" height="1" fill="#dff6ff"/><rect x="20" y="1" width="1" height="1" fill="#050b08"/><rect x="2" y="2" width="1" height="1" fill="#050b08"/><rect x="3" y="2" width="1" height="1" fill="#eafff2"/><rect x="4" y="2" width="1" height="1" fill="#050b08"/><rect x="5" y="2" width="1" height="1" fill="#eafff2"/><rect x="6" y="2" width="1" height="1" fill="#050b08"/><rect x="10" y="2" width="1" height="1" fill="#050b08"/><rect x="11" y="2" width="1" height="1" fill="#eafff2"/><rect x="12" y="2" width="1" height="1" fill="#050b08"/><rect x="13" y="2" width="1" height="1" fill="#eafff2"/><rect x="14" y="2" width="1" height="1" fill="#050b08"/><rect x="18" y="2" width="1" height="1" fill="#050b08"/><rect x="19" y="2" width="1" height="1" fill="#dff6ff"/><rect x="20" y="2" width="1" height="1" fill="#050b08"/><rect x="1" y="3" width="1" height="1" fill="#050b08"/><rect x="2" y="3" width="1" height="1" fill="#3dfc8a"/><rect x="3" y="3" width="1" height="1" fill="#050b08"/><rect x="4" y="3" width="2" height="1" fill="#eafff2"/><rect x="6" y="3" width="6" height="1" fill="#050b08"/><rect x="12" y="3" width="2" height="1" fill="#eafff2"/><rect x="14" y="3" width="1" height="1" fill="#050b08"/><rect x="15" y="3" width="1" height="1" fill="#3dfc8a"/><rect x="16" y="3" width="1" height="1" fill="#050b08"/><rect x="18" y="3" width="1" height="1" fill="#050b08"/><rect x="19" y="3" width="1" height="1" fill="#dff6ff"/><rect x="20" y="3" width="1" height="1" fill="#050b08"/><rect x="0" y="4" width="1" height="1" fill="#050b08"/><rect x="1" y="4" width="15" height="1" fill="#ff2e88"/><rect x="16" y="4" width="1" height="1" fill="#050b08"/><rect x="18" y="4" width="1" height="1" fill="#050b08"/><rect x="19" y="4" width="1" height="1" fill="#dff6ff"/><rect x="20" y="4" width="1" height="1" fill="#050b08"/><rect x="0" y="5" width="1" height="1" fill="#050b08"/><rect x="1" y="5" width="15" height="1" fill="#3dfc8a"/><rect x="16" y="5" width="1" height="1" fill="#050b08"/><rect x="18" y="5" width="1" height="1" fill="#050b08"/><rect x="19" y="5" width="1" height="1" fill="#dff6ff"/><rect x="20" y="5" width="1" height="1" fill="#050b08"/><rect x="0" y="6" width="1" height="1" fill="#050b08"/><rect x="1" y="6" width="1" height="1" fill="#3dfc8a"/><rect x="2" y="6" width="1" height="1" fill="#ff2e88"/><rect x="3" y="6" width="11" height="1" fill="#3dfc8a"/><rect x="14" y="6" width="1" height="1" fill="#ff2e88"/><rect x="15" y="6" width="1" height="1" fill="#3dfc8a"/><rect x="16" y="6" width="1" height="1" fill="#050b08"/><rect x="18" y="6" width="1" height="1" fill="#050b08"/><rect x="19" y="6" width="1" height="1" fill="#dff6ff"/><rect x="20" y="6" width="1" height="1" fill="#050b08"/><rect x="0" y="7" width="1" height="1" fill="#050b08"/><rect x="1" y="7" width="5" height="1" fill="#3dfc8a"/><rect x="6" y="7" width="6" height="1" fill="#050b08"/><rect x="12" y="7" width="4" height="1" fill="#3dfc8a"/><rect x="16" y="7" width="1" height="1" fill="#050b08"/><rect x="18" y="7" width="1" height="1" fill="#050b08"/><rect x="19" y="7" width="1" height="1" fill="#dff6ff"/><rect x="20" y="7" width="1" height="1" fill="#050b08"/><rect x="1" y="8" width="1" height="1" fill="#050b08"/><rect x="2" y="8" width="13" height="1" fill="#3dfc8a"/><rect x="15" y="8" width="1" height="1" fill="#050b08"/><rect x="18" y="8" width="1" height="1" fill="#050b08"/><rect x="19" y="8" width="1" height="1" fill="#dff6ff"/><rect x="20" y="8" width="1" height="1" fill="#050b08"/><rect x="1" y="9" width="1" height="1" fill="#050b08"/><rect x="2" y="9" width="2" height="1" fill="#3dfc8a"/><rect x="4" y="9" width="9" height="1" fill="#22e3ff"/><rect x="13" y="9" width="2" height="1" fill="#3dfc8a"/><rect x="15" y="9" width="1" height="1" fill="#050b08"/><rect x="17" y="9" width="5" height="1" fill="#ffd23d"/><rect x="0" y="10" width="1" height="1" fill="#050b08"/><rect x="1" y="10" width="15" height="1" fill="#3dfc8a"/><rect x="16" y="10" width="1" height="1" fill="#050b08"/><rect x="18" y="10" width="1" height="1" fill="#050b08"/><rect x="19" y="10" width="1" height="1" fill="#ff2e88"/><rect x="20" y="10" width="1" height="1" fill="#050b08"/><rect x="0" y="11" width="1" height="1" fill="#050b08"/><rect x="1" y="11" width="15" height="1" fill="#3dfc8a"/><rect x="16" y="11" width="1" height="1" fill="#050b08"/><rect x="17" y="11" width="2" height="1" fill="#3dfc8a"/><rect x="19" y="11" width="1" height="1" fill="#ff2e88"/><rect x="20" y="11" width="1" height="1" fill="#3dfc8a"/><rect x="0" y="12" width="1" height="1" fill="#050b08"/><rect x="1" y="12" width="2" height="1" fill="#3dfc8a"/><rect x="3" y="12" width="1" height="1" fill="#050b08"/><rect x="4" y="12" width="9" height="1" fill="#3dfc8a"/><rect x="13" y="12" width="1" height="1" fill="#050b08"/><rect x="14" y="12" width="2" height="1" fill="#3dfc8a"/><rect x="16" y="12" width="1" height="1" fill="#050b08"/><rect x="18" y="12" width="1" height="1" fill="#050b08"/><rect x="19" y="12" width="1" height="1" fill="#ff2e88"/><rect x="20" y="12" width="1" height="1" fill="#050b08"/><rect x="0" y="13" width="1" height="1" fill="#050b08"/><rect x="1" y="13" width="3" height="1" fill="#3dfc8a"/><rect x="4" y="13" width="2" height="1" fill="#050b08"/><rect x="6" y="13" width="5" height="1" fill="#3dfc8a"/><rect x="11" y="13" width="2" height="1" fill="#050b08"/><rect x="13" y="13" width="3" height="1" fill="#3dfc8a"/><rect x="16" y="13" width="1" height="1" fill="#050b08"/><rect x="18" y="13" width="1" height="1" fill="#050b08"/><rect x="19" y="13" width="1" height="1" fill="#ff2e88"/><rect x="20" y="13" width="1" height="1" fill="#050b08"/><rect x="1" y="14" width="3" height="1" fill="#050b08"/><rect x="5" y="14" width="7" height="1" fill="#050b08"/><rect x="13" y="14" width="3" height="1" fill="#050b08"/><rect x="19" y="14" width="1" height="1" fill="#050b08"/></svg>
+  <div class="top">
+    <div><h1 data-i="title">Атлас стран</h1><p data-i="sub">Флаги, столицы, языки и место на карте — учи, потом проверяй себя</p></div>
+    <div class="hr"><div class="prog" id="prog"></div><div class="lang" role="group" aria-label="Language"><button data-l="ru">RU</button><button data-l="en">EN</button></div></div>
+  </div>
+  <nav class="tabs"><a href="#learn" id="t-learn" data-i="learn">Учить</a><a href="#quiz" id="t-quiz" data-i="quiz">Проверить себя</a><a href="#trivia" id="t-trivia" data-i="tv">Тривиа</a></nav>
+</header>
+<main>
+<a class="gdback" href="index.html" id="gdback" hidden>← back to the Liber Dierum</a>
+<section id="learn">
+  <div class="seg" id="lmode"><button data-m="lessons" data-i="lessons">Уроки</button><button data-m="all" data-i="allC">Все страны</button></div>
+  <div id="lessons">
+    <div id="lhome"></div>
+    <div class="panel wide" id="lesson" hidden>
+      <div id="lhd"></div>
+      <div class="lcard"><div id="lbody"></div><div id="smapw"><div class="fig" id="smap"></div></div></div>
+      <div id="lfb"></div>
+      <div class="row" id="lft" style="margin-top:14px"></div>
+    </div>
+  </div>
+  <div id="lall" hidden>
+  <div class="stage">
+    <div class="fig pickable" id="lmap"></div>
+    <article class="card" id="card"></article>
+  </div>
+  <div class="tools">
+    <div class="chips" id="lreg"></div>
+    <input class="search" id="q" type="search" placeholder="Найти страну или столицу" autocomplete="off">
+  </div>
+  <div class="grid" id="grid"></div>
+  </div>
+</section>
+<section id="quiz" hidden>
+  <div class="panel" id="qsetup">
+    <h2 data-i="qh">Проверь себя</h2>
+    <p class="muted" id="qstat"></p>
+    <h3 data-i="what">Что проверяем</h3><div class="chips" id="qtype"></div>
+    <h3 data-i="part">Часть света</h3><div class="chips" id="qreg"></div>
+    <h3 data-i="howmany">Сколько вопросов</h3><div class="chips" id="qnum"></div>
+    <h3 data-i="which">Какие страны</h3><div class="chips" id="qpool"></div>
+    <div class="row" style="margin-top:20px"><button class="btn main" id="qstart" data-i="start">Начать тест</button></div>
+  </div>
+  <div class="panel" id="qplay" hidden>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><span class="muted" id="qcount"></span><button class="btn" id="qstop" data-i="stop">Закончить</button></div>
+    <div class="bar"><i id="qbar"></i></div>
+    <div id="qbody"></div>
+    <div id="qmapw" hidden><div class="fig" id="qmap"></div></div>
+    <div id="qfb"></div>
+  </div>
+  <div class="panel" id="qres" hidden></div>
+</section>
+<section id="trivia" hidden>
+  <div class="seg" id="tmode"><button data-m="learn" data-i="learn">Учить</button><button data-m="test" data-i="quiz">Проверить себя</button></div>
+  <div class="panel" id="tlearn">
+    <div class="chips" id="tfilt" style="margin-bottom:14px"></div>
+    <div id="tcard"></div>
+  </div>
+  <div id="ttest" hidden>
+  <div class="panel" id="tset">
+    <h2 data-i="tvh">Вопросы по географии</h2>
+    <p class="muted" data-i="tvsub"></p>
+    <h3 data-i="howmany">Сколько вопросов</h3><div class="chips" id="tnum"></div>
+    <h3 data-i="whichq">Какие вопросы</h3><div class="chips" id="tpool"></div>
+    <p class="muted" id="tmsg"></p>
+    <div class="row" style="margin-top:12px"><button class="btn main" id="tstart" data-i="start">Начать тест</button></div>
+  </div>
+  <div class="panel" id="tplay" hidden>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><span class="muted" id="tcount"></span><button class="btn" id="tstop" data-i="stop">Закончить</button></div>
+    <div class="bar"><i id="tbar"></i></div>
+    <div id="tbody"></div><div id="tfb"></div>
+  </div>
+  <div class="panel" id="tres" hidden></div>
+  </div>
+</section>
+</main>
+<script>
+{
+const RAW=`AL|Албания|Тирана|албанский|eu|В Албании кивок головой часто означает «нет», а покачивание — «да».
+AD|Андорра|Андорра-ла-Велья|каталанский|eu|У страны два соправителя: президент Франции и епископ испанского города Урхель.
+AT|Австрия|Вена|немецкий|eu|Здесь, в Зальцбурге, родился композитор Моцарт.
+BY|Беларусь|Минск|белорусский, русский|eu|В Беловежской пуще — одном из древнейших лесов Европы — живут зубры.
+BE|Бельгия|Брюссель|нидерландский, французский, немецкий|eu|Смурфики и Тинтин — герои бельгийских комиксов.
+BA|Босния и Герцеговина|Сараево|боснийский, сербский, хорватский|eu|В Сараеве в 1914 году убили эрцгерцога Франца Фердинанда — это стало поводом к Первой мировой войне.
+BG|Болгария|София|болгарский|eu|Болгарская Долина роз даёт значительную часть мирового розового масла.
+HR|Хорватия|Загреб|хорватский|eu|Галстук вошёл в моду благодаря хорватским солдатам: французское «cravate» — от слова «хорват».
+CY|Кипр|Никосия|греческий, турецкий|eu|По легенде, у берегов Кипра из морской пены родилась богиня Афродита.
+CZ|Чехия|Прага|чешский|eu|Слово «робот» впервые использовал чешский писатель Карел Чапек.
+DK|Дания|Копенгаген|датский|eu|Конструктор LEGO придумали в Дании; название — от датского «leg godt», «играй хорошо».
+EE|Эстония|Таллин|эстонский|eu|Skype создали эстонские программисты.
+FI|Финляндия|Хельсинки|финский, шведский|eu|В Финляндии больше 180 тысяч озёр — её называют страной тысячи озёр.
+FR|Франция|Париж|французский|eu|Франция — самая посещаемая туристами страна мира.
+DE|Германия|Берлин|немецкий|eu|Здесь Иоганн Гутенберг в XV веке изобрёл печатный станок.
+GR|Греция|Афины|греческий|eu|Греция — родина Олимпийских игр.
+HU|Венгрия|Будапешт|венгерский|eu|Кубик Рубика изобрёл венгерский архитектор Эрнё Рубик.
+IS|Исландия|Рейкьявик|исландский|eu|В Исландии нет комаров.
+IE|Ирландия|Дублин|ирландский, английский|eu|Символ Ирландии — арфа, она есть даже на монетах.
+IT|Италия|Рим|итальянский|eu|Внутри Италии находятся две независимые страны: Ватикан и Сан-Марино.
+LV|Латвия|Рига|латышский|eu|По одной из версий, первую рождественскую ёлку нарядили в Риге в 1510 году.
+LI|Лихтенштейн|Вадуц|немецкий|eu|Одна из двух стран мира, окружённых только странами без выхода к морю. Вторая — Узбекистан.
+LT|Литва|Вильнюс|литовский|eu|Литовский — один из самых древних живых языков Европы.
+LU|Люксембург|Люксембург|люксембургский, французский, немецкий|eu|Единственное в мире великое герцогство.
+MT|Мальта|Валлетта|мальтийский, английский|eu|Мальтийский — единственный официальный язык Евросоюза, родственный арабскому.
+MD|Молдова|Кишинёв|румынский|eu|В Милештий Мичь находится самый большой винный погреб в мире.
+MC|Монако|Монако|французский|eu|Вторая самая маленькая страна мира — площадь около 2 км².
+ME|Черногория|Подгорица|черногорский|eu|Название значит «чёрная гора» — из-за тёмных лесов на горе Ловчен.
+NL|Нидерланды|Амстердам|нидерландский|eu|Около четверти страны лежит ниже уровня моря.
+MK|Северная Македония|Скопье|македонский, албанский|eu|В Скопье родилась Мать Тереза.
+NO|Норвегия|Осло|норвежский|eu|Летом на севере Норвегии солнце не заходит круглые сутки.
+PL|Польша|Варшава|польский|eu|Мария Склодовская-Кюри, дважды лауреат Нобелевской премии, родилась в Варшаве.
+PT|Португалия|Лиссабон|португальский|eu|На португальском говорят больше 200 млн человек, но больше всего — в Бразилии.
+RO|Румыния|Бухарест|румынский|eu|Дворец парламента в Бухаресте — одно из самых тяжёлых зданий в мире.
+RU|Россия|Москва|русский|eu|Самая большая страна мира — она занимает 11 часовых поясов.
+SM|Сан-Марино|Сан-Марино|итальянский|eu|Одна из старейших республик мира: по преданию, основана в 301 году.
+RS|Сербия|Белград|сербский|eu|Сербский язык официально пишется и кириллицей, и латиницей.
+SK|Словакия|Братислава|словацкий|eu|Братислава — единственная столица, граничащая сразу с двумя странами: Австрией и Венгрией.
+SI|Словения|Любляна|словенский|eu|Больше половины Словении покрыто лесами.
+ES|Испания|Мадрид|испанский|eu|На празднике Томатина в городе Буньоль люди бросаются помидорами.
+SE|Швеция|Стокгольм|шведский|eu|В Стокгольме вручают Нобелевские премии (кроме премии мира — её вручают в Осло).
+CH|Швейцария|Берн|немецкий, французский, итальянский, ретороманский|eu|Флаг Швейцарии квадратный, а по закону у страны нет столицы — Берн называют «федеральным городом».
+UA|Украина|Киев|украинский|eu|Самая большая по площади страна, целиком лежащая в Европе.
+GB|Великобритания|Лондон|английский|eu|Лондонское метро — старейшее в мире, его открыли в 1863 году.
+VA|Ватикан|Ватикан|итальянский, латинский|eu|Самое маленькое государство мира — меньше половины квадратного километра.
+AF|Афганистан|Кабул|пушту, дари|as|Синий камень лазурит здесь добывают уже около 6000 лет.
+AM|Армения|Ереван|армянский|as|Первая страна, принявшая христианство как государственную религию, — в 301 году.
+AZ|Азербайджан|Баку|азербайджанский|as|«Страна огней»: на горе Янардаг из земли постоянно горит природный газ.
+BH|Бахрейн|Манама|арабский|as|Страна состоит из более чем 30 островов в Персидском заливе.
+BD|Бангладеш|Дакка|бенгальский|as|Здесь находится Сундарбан — крупнейший мангровый лес мира, где живут бенгальские тигры.
+BT|Бутан|Тхимпху|дзонг-кэ|as|Здесь измеряют не только богатство, но и «валовое национальное счастье».
+BN|Бруней|Бандар-Сери-Бегаван|малайский|as|Дворец султана Брунея — один из крупнейших в мире, в нём почти 1800 комнат.
+KH|Камбоджа|Пномпень|кхмерский|as|Храм Ангкор-Ват изображён на флаге страны.
+CN|Китай|Пекин|китайский|as|Хотя Китай огромный, вся страна живёт по одному часовому поясу.
+GE|Грузия|Тбилиси|грузинский|as|Вино здесь делают около 8000 лет — в больших глиняных кувшинах квеври.
+IN|Индия|Нью-Дели|хинди, английский|as|По одной из версий, именно в Индии придумали шахматы.
+ID|Индонезия|Джакарта|индонезийский|as|Индонезия раскинулась на более чем 17 тысячах островов.
+IR|Иран|Тегеран|персидский|as|Новый год, Навруз, здесь празднуют в день весеннего равноденствия.
+IQ|Ирак|Багдад|арабский, курдский|as|Здесь была древняя Месопотамия, где появилась одна из первых систем письма.
+IL|Израиль|Иерусалим|иврит|as|Мёртвое море настолько солёное, что в нём можно лежать на воде, как на матрасе.
+JP|Япония|Токио|японский|as|Самая высокая гора Японии, Фудзи, — это вулкан.
+JO|Иордания|Амман|арабский|as|Древний город Петра высечен прямо в розовых скалах.
+KZ|Казахстан|Астана|казахский, русский|as|Самая большая страна в мире без выхода к океану.
+KW|Кувейт|Эль-Кувейт|арабский|as|Кувейтский динар — самая дорогая валюта в мире.
+KG|Кыргызстан|Бишкек|кыргызский, русский|as|Озеро Иссык-Куль в горах не замерзает даже зимой.
+LA|Лаос|Вьентьян|лаосский|as|В Долине кувшинов лежат сотни огромных каменных кувшинов, которым около 2000 лет.
+LB|Ливан|Бейрут|арабский|as|На флаге Ливана изображён кедр.
+MY|Малайзия|Куала-Лумпур|малайский|as|Башни Петронас с 1998 по 2004 год были самыми высокими зданиями мира.
+MV|Мальдивы|Мале|мальдивский|as|Самая низкая страна мира: в среднем она поднимается над морем всего на полтора метра.
+MN|Монголия|Улан-Батор|монгольский|as|Самая малонаселённая страна мира — около двух человек на квадратный километр.
+MM|Мьянма|Нейпьидо|бирманский|as|В Багане стоят тысячи древних пагод и храмов.
+NP|Непал|Катманду|непальский|as|Флаг Непала — единственный непрямоугольный флаг страны в мире. Здесь же находится Эверест.
+KP|КНДР|Пхеньян|корейский|as|Стадион «Первое мая» в Пхеньяне — один из самых больших стадионов мира.
+KR|Южная Корея|Сеул|корейский|as|Корейский алфавит хангыль создали в XV веке так, чтобы его можно было выучить за несколько часов.
+OM|Оман|Маскат|арабский|as|Оман тысячи лет славится ароматной смолой — ладаном.
+PK|Пакистан|Исламабад|урду, английский|as|Здесь находится К2 — вторая по высоте гора мира.
+PH|Филиппины|Манила|филиппинский, английский|as|Страна состоит из более чем 7600 островов.
+QA|Катар|Доха|арабский|as|В 2022 году Катар стал первой арабской страной, принявшей чемпионат мира по футболу.
+SA|Саудовская Аравия|Эр-Рияд|арабский|as|В Саудовской Аравии нет ни одной постоянной реки.
+SG|Сингапур|Сингапур|английский, малайский, китайский, тамильский|as|Сингапур — это одновременно город и страна. Продавать жвачку здесь запрещено.
+LK|Шри-Ланка|Шри-Джаявардене-Котте|сингальский, тамильский|as|Знаменитый цейлонский чай выращивают здесь: Цейлон — старое название острова.
+SY|Сирия|Дамаск|арабский|as|Дамаск — один из старейших городов мира, где люди живут непрерывно.
+TJ|Таджикистан|Душанбе|таджикский|as|«Душанбе» значит «понедельник»: в этот день здесь собирался базар.
+TH|Таиланд|Бангкок|тайский|as|Полное название Бангкока на тайском — одно из самых длинных названий городов в мире.
+TL|Восточный Тимор|Дили|тетум, португальский|as|Одна из самых молодых стран — независима с 2002 года.
+TR|Турция|Анкара|турецкий|as|Стамбул стоит сразу в двух частях света — в Европе и Азии.
+TM|Туркменистан|Ашхабад|туркменский|as|Газовый кратер Дарваза, «Врата ада», горит с 1971 года.
+AE|ОАЭ|Абу-Даби|арабский|as|В Дубае стоит Бурдж-Халифа — самое высокое здание в мире (828 м).
+UZ|Узбекистан|Ташкент|узбекский|as|Чтобы добраться отсюда до океана, нужно пересечь минимум две границы.
+VN|Вьетнам|Ханой|вьетнамский|as|Вьетнам — второй в мире производитель кофе после Бразилии.
+YE|Йемен|Сана|арабский|as|На острове Сокотра растут драконовы деревья, похожие на раскрытые зонтики.
+DZ|Алжир|Алжир|арабский, берберский|af|Самая большая страна Африки; почти всю её территорию занимает Сахара.
+AO|Ангола|Луанда|португальский|af|Водопад Каландула — один из крупнейших в Африке.
+BJ|Бенин|Порто-Ново|французский|af|Бенин считается родиной религии вуду.
+BW|Ботсвана|Габороне|английский, тсвана|af|Река Окаванго не впадает в море, а растекается дельтой по пустыне Калахари.
+BF|Буркина-Фасо|Уагадугу|мооре, французский|af|Название страны означает «земля честных людей».
+BI|Бурунди|Гитега|кирунди, французский, английский|af|Ритуальный танец королевских барабанщиков Бурунди внесён в список ЮНЕСКО.
+CV|Кабо-Верде|Прая|португальский|af|Название означает «Зелёный мыс».
+CM|Камерун|Яунде|французский, английский|af|Камерун называют «Африкой в миниатюре»: здесь есть горы, пустыни, саванны и джунгли.
+CF|ЦАР|Банги|французский, санго|af|Страна лежит в самом центре Африки — отсюда название.
+TD|Чад|Нджамена|французский, арабский|af|Озеро Чад за последние 60 лет уменьшилось примерно на 90%.
+KM|Коморы|Морони|коморский, французский, арабский|af|У Коморских островов живёт целакант — рыба, которую считали вымершей ещё во времена динозавров.
+CG|Республика Конго|Браззавиль|французский|af|Браззавиль и Киншаса — самые близкие друг к другу столицы мира: их разделяет только река Конго.
+CD|ДР Конго|Киншаса|французский|af|Река Конго — самая глубокая в мире, местами глубже 220 метров.
+CI|Кот-д'Ивуар|Ямусукро|французский|af|Крупнейший в мире производитель какао-бобов — из них делают шоколад.
+DJ|Джибути|Джибути|французский, арабский|af|Озеро Ассаль — самая низкая точка Африки и одно из самых солёных озёр мира.
+EG|Египет|Каир|арабский|af|Пирамида Хеопса — единственное сохранившееся из семи чудес света.
+GQ|Экваториальная Гвинея|Малабо|испанский, французский, португальский|af|Единственная страна Африки, где официальный язык — испанский.
+ER|Эритрея|Асмэра|тигринья, арабский, английский|af|Асмэру называют «маленьким Римом» за итальянскую архитектуру.
+SZ|Эсватини|Мбабане|свати, английский|af|Одна из последних абсолютных монархий мира.
+ET|Эфиопия|Аддис-Абеба|амхарский|af|Эфиопия — родина кофе, а в её календаре 13 месяцев.
+GA|Габон|Либревиль|французский|af|Почти 90% страны покрыто тропическим лесом.
+GM|Гамбия|Банжул|английский|af|Самая маленькая страна материковой Африки — узкая полоска вдоль реки Гамбия.
+GH|Гана|Аккра|английский|af|В 1957 году Гана первой в Тропической Африке получила независимость.
+GN|Гвинея|Конакри|французский|af|Здесь одни из крупнейших в мире запасов бокситов — сырья для алюминия.
+GW|Гвинея-Бисау|Бисау|португальский|af|На островах архипелага Бижагош морские черепахи откладывают яйца.
+KE|Кения|Найроби|суахили, английский|af|Каждый год через Кению проходит великая миграция антилоп гну.
+LS|Лесото|Масеру|сесото, английский|af|Вся страна лежит выше 1000 метров и со всех сторон окружена ЮАР.
+LR|Либерия|Монровия|английский|af|Либерию основали освобождённые рабы из США; столица названа в честь президента Монро.
+LY|Ливия|Триполи|арабский|af|Почти 90% территории занимает пустыня.
+MG|Мадагаскар|Антананариву|малагасийский, французский|af|Лемуры в дикой природе живут только здесь.
+MW|Малави|Лилонгве|английский, чичева|af|В озере Малави живёт больше видов рыб, чем в любом другом озере мира.
+ML|Мали|Бамако|бамбара и другие местные языки|af|Великая мечеть в Дженне — самое большое здание в мире из необожжённой глины.
+MR|Мавритания|Нуакшот|арабский|af|Здесь находится «Глаз Сахары» — огромная круглая структура, видная из космоса.
+MU|Маврикий|Порт-Луи|английский, французский|af|Только здесь жила нелетающая птица додо, исчезнувшая в XVII веке.
+MA|Марокко|Рабат|арабский, берберский|af|В Фесе находится Аль-Карауин — старейший действующий университет мира.
+MZ|Мозамбик|Мапуту|португальский|af|На флаге Мозамбика изображены мотыга, книга и автомат Калашникова.
+NA|Намибия|Виндхук|английский|af|Пустыня Намиб — одна из древнейших пустынь мира; её дюны бывают выше 300 метров.
+NE|Нигер|Ниамей|хауса, французский|af|Около 80% страны занимает пустыня Сахара.
+NG|Нигерия|Абуджа|английский|af|Самая населённая страна Африки, а её киноиндустрия Нолливуд — одна из крупнейших в мире.
+RW|Руанда|Кигали|киньяруанда, французский, английский, суахили|af|Пластиковые пакеты здесь запрещены с 2008 года.
+ST|Сан-Томе и Принсипи|Сан-Томе|португальский|af|Экватор проходит прямо через маленький остров Ролаш.
+SN|Сенегал|Дакар|французский|af|Вода в озере Ретба розовая из-за особых микроорганизмов.
+SC|Сейшелы|Виктория|сейшельский креольский, английский, французский|af|Здесь растёт пальма коко-де-мер — у неё самые большие семена в мире.
+SL|Сьерра-Леоне|Фритаун|английский|af|Название означает «Львиные горы».
+SO|Сомали|Могадишо|сомалийский, арабский|af|Самая длинная береговая линия в материковой Африке.
+ZA|ЮАР|Претория|12 языков: зулу, коса, африкаанс, английский и другие|af|У ЮАР сразу три столицы: Претория, Кейптаун и Блумфонтейн.
+SS|Южный Судан|Джуба|английский|af|Самая молодая страна мира — независима с 2011 года.
+SD|Судан|Хартум|арабский, английский|af|Пирамид в Судане больше, чем в Египте.
+TZ|Танзания|Додома|суахили, английский|af|Здесь находится Килиманджаро — самая высокая гора Африки.
+TG|Того|Ломе|французский|af|Того — узкая страна, местами шириной меньше 100 км.
+TN|Тунис|Тунис|арабский|af|Недалеко от столицы лежат руины древнего Карфагена.
+UG|Уганда|Кампала|английский, суахили|af|Здесь живёт около половины всех горных горилл мира.
+ZM|Замбия|Лусака|английский|af|Водопад Виктория местные жители называют «Гремящий дым».
+ZW|Зимбабве|Хараре|английский, шона, ндебеле и другие|af|Название значит «каменные дома» — по древнему городу Большой Зимбабве.
+AG|Антигуа и Барбуда|Сент-Джонс|английский|na|Говорят, здесь 365 пляжей — по одному на каждый день года.
+BS|Багамы|Нассау|английский|na|На острове Биг-Мейджор-Кей живут свиньи, которые плавают в море.
+BB|Барбадос|Бриджтаун|английский|na|Барбадос — родина певицы Рианны.
+BZ|Белиз|Бельмопан|английский|na|Большая голубая дыра — огромная подводная воронка у берегов Белиза.
+CA|Канада|Оттава|английский, французский|na|У Канады самая длинная береговая линия в мире.
+CR|Коста-Рика|Сан-Хосе|испанский|na|В Коста-Рике нет армии с 1948 года.
+CU|Куба|Гавана|испанский|na|Здесь живёт колибри-пчёлка — самая маленькая птица в мире.
+DM|Доминика|Розо|английский|na|Вода в «Кипящем озере» бурлит от вулканического жара.
+DO|Доминиканская Республика|Санто-Доминго|испанский|na|Санто-Доминго — старейший город, основанный европейцами в Америке.
+SV|Сальвадор|Сан-Сальвадор|испанский|na|Самая маленькая страна Центральной Америки, её называют страной вулканов.
+GD|Гренада|Сент-Джорджес|английский|na|«Остров специй»: на флаге изображён мускатный орех.
+GT|Гватемала|Гватемала|испанский|na|В джунглях Гватемалы стоят пирамиды древнего города майя Тикаль.
+HT|Гаити|Порт-о-Пренс|гаитянский креольский, французский|na|Первая страна, где восставшие рабы добились независимости, — в 1804 году.
+HN|Гондурас|Тегусигальпа|испанский|na|В Копане сохранились руины древнего города майя с резными каменными стелами.
+JM|Ямайка|Кингстон|английский|na|Родина бегуна Усэйна Болта и музыки регги.
+MX|Мексика|Мехико|испанский|na|Шоколад, кукуруза и помидоры пришли в мир из Мексики.
+NI|Никарагуа|Манагуа|испанский|na|В озере Никарагуа живут акулы, которые заплывают туда из моря по реке.
+PA|Панама|Панама|испанский|na|Панамский канал соединяет Атлантический и Тихий океаны.
+KN|Сент-Китс и Невис|Бастер|английский|na|Самая маленькая страна Западного полушария.
+LC|Сент-Люсия|Кастри|английский|na|Единственная страна, названная в честь женщины, — святой Люции.
+VC|Сент-Винсент и Гренадины|Кингстаун|английский|na|Здесь снимали фильм «Пираты Карибского моря».
+TT|Тринидад и Тобаго|Порт-оф-Спейн|английский|na|Здесь изобрели стилпан — музыкальный инструмент из металлической бочки.
+US|США|Вашингтон|английский|na|Звёзд на флаге США 50 — по числу штатов.
+AR|Аргентина|Буэнос-Айрес|испанский|sa|Здесь стоит Аконкагуа — самая высокая гора Америки (6961 м).
+BO|Боливия|Сукре|испанский, кечуа, аймара и другие|sa|Столица по конституции — Сукре, а правительство работает в Ла-Пасе. Солончак Уюни — самый большой в мире.
+BR|Бразилия|Бразилиа|португальский|sa|Больше половины лесов Амазонии находится в Бразилии.
+CL|Чили|Сантьяго|испанский|sa|Пустыня Атакама — одно из самых сухих мест на Земле.
+CO|Колумбия|Богота|испанский|sa|Колумбия — крупнейший в мире добытчик изумрудов.
+EC|Эквадор|Кито|испанский|sa|Эквадору принадлежат Галапагосские острова с гигантскими черепахами.
+GY|Гайана|Джорджтаун|английский|sa|Единственная страна Южной Америки, где официальный язык — английский.
+PY|Парагвай|Асунсьон|испанский, гуарани|sa|У флага Парагвая разные стороны: на лицевой — герб, на обратной — печать казначейства.
+PE|Перу|Лима|испанский, кечуа|sa|Высоко в Андах стоит древний город инков Мачу-Пикчу.
+SR|Суринам|Парамарибо|нидерландский|sa|Самая маленькая страна Южной Америки; больше 90% её покрыто лесом.
+UY|Уругвай|Монтевидео|испанский|sa|Уругвай выиграл первый чемпионат мира по футболу в 1930 году.
+VE|Венесуэла|Каракас|испанский|sa|Анхель — самый высокий водопад в мире (979 м).
+AU|Австралия|Канберра|английский|oc|Единственная страна, которая занимает целый материк.
+FJ|Фиджи|Сува|английский, фиджийский, фиджийский хинди|oc|Фиджи состоит из более чем 300 островов.
+KI|Кирибати|Южная Тарава|английский, кирибати|oc|Одна из первых стран, где наступает Новый год.
+MH|Маршалловы Острова|Маджуро|маршалльский, английский|oc|Страна состоит из 29 атоллов — колец из коралловых островов.
+FM|Микронезия|Паликир|английский|oc|На острове Яп до сих пор хранят огромные каменные деньги.
+NR|Науру|Ярен|науруанский, английский|oc|Третья самая маленькая страна мира; официальной столицы нет, правительство работает в Ярене.
+NZ|Новая Зеландия|Веллингтон|английский, маори|oc|В 1893 году женщины здесь первыми в мире получили право голосовать.
+PW|Палау|Нгерулмуд|палауский, английский|oc|В Озере медуз плавают миллионы медуз, которые почти не жалят.
+PG|Папуа — Новая Гвинея|Порт-Морсби|ток-писин, английский, хири-моту|oc|Здесь говорят больше чем на 800 языках — больше, чем в любой другой стране.
+WS|Самоа|Апиа|самоанский, английский|oc|В 2011 году Самоа перенесло линию смены дат и пропустило целый день — 30 декабря.
+SB|Соломоновы Острова|Хониара|английский|oc|Остров Гуадалканал стал местом одной из крупных битв Второй мировой войны.
+TO|Тонга|Нукуалофа|тонганский, английский|oc|Единственное королевство Тихого океана, которое никогда не было колонией.
+TV|Тувалу|Фунафути|тувалу, английский|oc|Тувалу зарабатывает на продаже своего интернет-домена .tv.
+VU|Вануату|Порт-Вила|бислама, английский, французский|oc|Здесь есть подводная почта — открытку можно отправить, ныряя с маской.`;
+const C=RAW.trim().split('\n').map(l=>{const [code,name,cap,lang,reg,fact]=l.split('|');return{code,name,cap,lang,reg,fact,ru:{name,cap,lang,fact}}});
+const RAW_EN=`AL|Albania|Tirana|Albanian|In Albania a nod often means "no" and shaking your head means "yes".
+AD|Andorra|Andorra la Vella|Catalan|The country has two co-princes: the President of France and the Bishop of Urgell in Spain.
+AT|Austria|Vienna|German|Mozart was born here, in Salzburg.
+BY|Belarus|Minsk|Belarusian, Russian|European bison live in Belovezhskaya Pushcha, one of Europe's oldest forests.
+BE|Belgium|Brussels|Dutch, French, German|The Smurfs and Tintin are heroes of Belgian comics.
+BA|Bosnia and Herzegovina|Sarajevo|Bosnian, Serbian, Croatian|Archduke Franz Ferdinand was assassinated in Sarajevo in 1914, which triggered World War I.
+BG|Bulgaria|Sofia|Bulgarian|Bulgaria's Rose Valley produces a large share of the world's rose oil.
+HR|Croatia|Zagreb|Croatian|The necktie became fashionable thanks to Croatian soldiers: the French word "cravate" comes from "Croat".
+CY|Cyprus|Nicosia|Greek, Turkish|Legend says the goddess Aphrodite was born from the sea foam off Cyprus.
+CZ|Czechia|Prague|Czech|The word "robot" was first used by the Czech writer Karel Čapek.
+DK|Denmark|Copenhagen|Danish|LEGO was invented in Denmark; the name comes from the Danish "leg godt", "play well".
+EE|Estonia|Tallinn|Estonian|Skype was created by Estonian programmers.
+FI|Finland|Helsinki|Finnish, Swedish|Finland has more than 180,000 lakes — it is called the land of a thousand lakes.
+FR|France|Paris|French|France is the most visited country in the world.
+DE|Germany|Berlin|German|Johannes Gutenberg invented the printing press here in the 15th century.
+GR|Greece|Athens|Greek|Greece is the birthplace of the Olympic Games.
+HU|Hungary|Budapest|Hungarian|The Rubik's Cube was invented by Hungarian architect Ernő Rubik.
+IS|Iceland|Reykjavík|Icelandic|There are no mosquitoes in Iceland.
+IE|Ireland|Dublin|Irish, English|The symbol of Ireland is the harp — it is even on the coins.
+IT|Italy|Rome|Italian|Two independent countries lie inside Italy: Vatican City and San Marino.
+LV|Latvia|Riga|Latvian|One story says the first Christmas tree was decorated in Riga in 1510.
+LI|Liechtenstein|Vaduz|German|One of only two countries surrounded entirely by landlocked countries. The other is Uzbekistan.
+LT|Lithuania|Vilnius|Lithuanian|Lithuanian is one of the oldest living languages in Europe.
+LU|Luxembourg|Luxembourg|Luxembourgish, French, German|The only grand duchy in the world.
+MT|Malta|Valletta|Maltese, English|Maltese is the only official EU language related to Arabic.
+MD|Moldova|Chișinău|Romanian|Mileștii Mici is the largest wine cellar in the world.
+MC|Monaco|Monaco|French|The second smallest country in the world — about 2 km².
+ME|Montenegro|Podgorica|Montenegrin|The name means "black mountain" — after the dark forests of Mount Lovćen.
+NL|Netherlands|Amsterdam|Dutch|About a quarter of the country lies below sea level.
+MK|North Macedonia|Skopje|Macedonian, Albanian|Mother Teresa was born in Skopje.
+NO|Norway|Oslo|Norwegian|In summer the sun never sets in northern Norway.
+PL|Poland|Warsaw|Polish|Marie Skłodowska-Curie, who won two Nobel Prizes, was born in Warsaw.
+PT|Portugal|Lisbon|Portuguese|Over 200 million people speak Portuguese, but most of them live in Brazil.
+RO|Romania|Bucharest|Romanian|The Palace of Parliament in Bucharest is one of the heaviest buildings in the world.
+RU|Russia|Moscow|Russian|The largest country in the world — it spans 11 time zones.
+SM|San Marino|San Marino|Italian|One of the oldest republics in the world: tradition says it was founded in 301.
+RS|Serbia|Belgrade|Serbian|Serbian is officially written in both Cyrillic and Latin letters.
+SK|Slovakia|Bratislava|Slovak|Bratislava is the only capital that borders two countries: Austria and Hungary.
+SI|Slovenia|Ljubljana|Slovene|More than half of Slovenia is covered by forest.
+ES|Spain|Madrid|Spanish|At the La Tomatina festival in Buñol, people throw tomatoes at each other.
+SE|Sweden|Stockholm|Swedish|The Nobel Prizes are awarded in Stockholm (except the Peace Prize, which is awarded in Oslo).
+CH|Switzerland|Bern|German, French, Italian, Romansh|Switzerland's flag is square, and by law it has no capital — Bern is called the "federal city".
+UA|Ukraine|Kyiv|Ukrainian|The largest country lying entirely in Europe.
+GB|United Kingdom|London|English|The London Underground is the oldest in the world; it opened in 1863.
+VA|Vatican City|Vatican City|Italian, Latin|The smallest country in the world — less than half a square kilometre.
+AF|Afghanistan|Kabul|Pashto, Dari|The blue stone lapis lazuli has been mined here for about 6,000 years.
+AM|Armenia|Yerevan|Armenian|The first country to adopt Christianity as its state religion, in 301.
+AZ|Azerbaijan|Baku|Azerbaijani|"Land of fire": on Yanar Dag hill natural gas burns constantly out of the ground.
+BH|Bahrain|Manama|Arabic|The country is made up of more than 30 islands in the Persian Gulf.
+BD|Bangladesh|Dhaka|Bengali|The Sundarbans, the largest mangrove forest in the world and home to Bengal tigers, is here.
+BT|Bhutan|Thimphu|Dzongkha|Bhutan measures not only wealth but also "Gross National Happiness".
+BN|Brunei|Bandar Seri Begawan|Malay|The Sultan of Brunei's palace is one of the largest in the world, with almost 1,800 rooms.
+KH|Cambodia|Phnom Penh|Khmer|The temple of Angkor Wat is shown on the country's flag.
+CN|China|Beijing|Chinese|Although China is huge, the whole country uses a single time zone.
+GE|Georgia|Tbilisi|Georgian|Wine has been made here for about 8,000 years — in large clay jars called qvevri.
+IN|India|New Delhi|Hindi, English|One theory says chess was invented in India.
+ID|Indonesia|Jakarta|Indonesian|Indonesia stretches across more than 17,000 islands.
+IR|Iran|Tehran|Persian|The New Year, Nowruz, is celebrated here on the spring equinox.
+IQ|Iraq|Baghdad|Arabic, Kurdish|Ancient Mesopotamia, where one of the first writing systems appeared, was here.
+IL|Israel|Jerusalem|Hebrew|The Dead Sea is so salty that you can lie on the water like on a mattress.
+JP|Japan|Tokyo|Japanese|Japan's highest mountain, Mount Fuji, is a volcano.
+JO|Jordan|Amman|Arabic|The ancient city of Petra is carved right into pink rock.
+KZ|Kazakhstan|Astana|Kazakh, Russian|The largest landlocked country in the world.
+KW|Kuwait|Kuwait City|Arabic|The Kuwaiti dinar is the most valuable currency in the world.
+KG|Kyrgyzstan|Bishkek|Kyrgyz, Russian|Lake Issyk-Kul in the mountains does not freeze even in winter.
+LA|Laos|Vientiane|Lao|The Plain of Jars holds hundreds of huge stone jars about 2,000 years old.
+LB|Lebanon|Beirut|Arabic|Lebanon's flag shows a cedar tree.
+MY|Malaysia|Kuala Lumpur|Malay|The Petronas Towers were the tallest buildings in the world from 1998 to 2004.
+MV|Maldives|Malé|Dhivehi|The lowest country in the world: on average it rises only about one and a half metres above the sea.
+MN|Mongolia|Ulaanbaatar|Mongolian|The most sparsely populated country in the world — about two people per square kilometre.
+MM|Myanmar|Naypyidaw|Burmese|Thousands of ancient pagodas and temples stand in Bagan.
+NP|Nepal|Kathmandu|Nepali|Nepal's flag is the only non-rectangular national flag in the world. Mount Everest is here too.
+KP|North Korea|Pyongyang|Korean|The May Day Stadium in Pyongyang is one of the largest stadiums in the world.
+KR|South Korea|Seoul|Korean|The Korean alphabet, Hangul, was created in the 15th century so that it could be learned in a few hours.
+OM|Oman|Muscat|Arabic|For thousands of years Oman has been famous for frankincense.
+PK|Pakistan|Islamabad|Urdu, English|K2, the second highest mountain in the world, is here.
+PH|Philippines|Manila|Filipino, English|The country is made up of more than 7,600 islands.
+QA|Qatar|Doha|Arabic|In 2022 Qatar became the first Arab country to host the FIFA World Cup.
+SA|Saudi Arabia|Riyadh|Arabic|Saudi Arabia has no permanent rivers at all.
+SG|Singapore|Singapore|English, Malay, Chinese, Tamil|Singapore is both a city and a country. Selling chewing gum is banned here.
+LK|Sri Lanka|Sri Jayawardenepura Kotte|Sinhala, Tamil|Famous Ceylon tea is grown here: Ceylon is the island's old name.
+SY|Syria|Damascus|Arabic|Damascus is one of the oldest continuously inhabited cities in the world.
+TJ|Tajikistan|Dushanbe|Tajik|"Dushanbe" means "Monday": a market was held here on that day.
+TH|Thailand|Bangkok|Thai|Bangkok's full Thai name is one of the longest city names in the world.
+TL|Timor-Leste|Dili|Tetum, Portuguese|One of the youngest countries — independent since 2002.
+TR|Turkey|Ankara|Turkish|Istanbul lies on two continents at once — Europe and Asia.
+TM|Turkmenistan|Ashgabat|Turkmen|The Darvaza gas crater, the "Gates of Hell", has been burning since 1971.
+AE|United Arab Emirates|Abu Dhabi|Arabic|Dubai's Burj Khalifa is the tallest building in the world (828 m).
+UZ|Uzbekistan|Tashkent|Uzbek|To reach the ocean from here you have to cross at least two borders.
+VN|Vietnam|Hanoi|Vietnamese|Vietnam is the world's second largest coffee producer after Brazil.
+YE|Yemen|Sanaa|Arabic|Dragon's blood trees, shaped like open umbrellas, grow on the island of Socotra.
+DZ|Algeria|Algiers|Arabic, Berber|The largest country in Africa; the Sahara covers almost all of it.
+AO|Angola|Luanda|Portuguese|Kalandula Falls are among the largest waterfalls in Africa.
+BJ|Benin|Porto-Novo|French|Benin is considered the birthplace of the Vodun (voodoo) religion.
+BW|Botswana|Gaborone|English, Tswana|The Okavango River never reaches the sea — it spreads into a delta in the Kalahari Desert.
+BF|Burkina Faso|Ouagadougou|Mooré, French|The country's name means "land of honest people".
+BI|Burundi|Gitega|Kirundi, French, English|The ritual dance of Burundi's royal drummers is on UNESCO's heritage list.
+CV|Cabo Verde|Praia|Portuguese|The name means "Green Cape".
+CM|Cameroon|Yaoundé|French, English|Cameroon is called "Africa in miniature": it has mountains, deserts, savannas and jungle.
+CF|Central African Republic|Bangui|French, Sango|The country lies in the very centre of Africa — hence the name.
+TD|Chad|N'Djamena|French, Arabic|Lake Chad has shrunk by about 90% over the last 60 years.
+KM|Comoros|Moroni|Comorian, French, Arabic|The coelacanth lives near the Comoros — a fish thought to have died out with the dinosaurs.
+CG|Republic of the Congo|Brazzaville|French|Brazzaville and Kinshasa are the closest capitals in the world: only the Congo River separates them.
+CD|DR Congo|Kinshasa|French|The Congo is the deepest river in the world, over 220 metres deep in places.
+CI|Côte d'Ivoire|Yamoussoukro|French|The world's largest producer of cocoa beans, which are used to make chocolate.
+DJ|Djibouti|Djibouti|French, Arabic|Lake Assal is the lowest point in Africa and one of the saltiest lakes in the world.
+EG|Egypt|Cairo|Arabic|The Great Pyramid of Giza is the only one of the Seven Wonders of the Ancient World still standing.
+GQ|Equatorial Guinea|Malabo|Spanish, French, Portuguese|The only country in Africa where Spanish is an official language.
+ER|Eritrea|Asmara|Tigrinya, Arabic, English|Asmara is called "Little Rome" for its Italian architecture.
+SZ|Eswatini|Mbabane|Swazi, English|One of the last absolute monarchies in the world.
+ET|Ethiopia|Addis Ababa|Amharic|Ethiopia is the birthplace of coffee, and its calendar has 13 months.
+GA|Gabon|Libreville|French|Almost 90% of the country is covered by rainforest.
+GM|Gambia|Banjul|English|The smallest country on mainland Africa — a narrow strip along the Gambia River.
+GH|Ghana|Accra|English|In 1957 Ghana became the first country in sub-Saharan Africa to gain independence.
+GN|Guinea|Conakry|French|Guinea has some of the world's largest reserves of bauxite, the ore used to make aluminium.
+GW|Guinea-Bissau|Bissau|Portuguese|Sea turtles lay their eggs on the islands of the Bijagós archipelago.
+KE|Kenya|Nairobi|Swahili, English|Every year the great wildebeest migration passes through Kenya.
+LS|Lesotho|Maseru|Sesotho, English|The whole country lies above 1,000 metres and is completely surrounded by South Africa.
+LR|Liberia|Monrovia|English|Liberia was founded by freed slaves from the USA; the capital is named after President Monroe.
+LY|Libya|Tripoli|Arabic|Almost 90% of the country is desert.
+MG|Madagascar|Antananarivo|Malagasy, French|Lemurs live in the wild only here.
+MW|Malawi|Lilongwe|English, Chichewa|Lake Malawi has more species of fish than any other lake in the world.
+ML|Mali|Bamako|Bambara and other local languages|The Great Mosque of Djenné is the largest mud-brick building in the world.
+MR|Mauritania|Nouakchott|Arabic|The "Eye of the Sahara", a huge circular structure visible from space, is here.
+MU|Mauritius|Port Louis|English, French|The flightless dodo lived only here; it died out in the 17th century.
+MA|Morocco|Rabat|Arabic, Berber|Fez is home to Al-Qarawiyyin, the oldest university in the world still operating.
+MZ|Mozambique|Maputo|Portuguese|Mozambique's flag shows a hoe, a book and an AK-47 rifle.
+NA|Namibia|Windhoek|English|The Namib is one of the oldest deserts in the world; its dunes can be over 300 metres high.
+NE|Niger|Niamey|Hausa, French|About 80% of the country is covered by the Sahara Desert.
+NG|Nigeria|Abuja|English|The most populous country in Africa, and its film industry, Nollywood, is one of the largest in the world.
+RW|Rwanda|Kigali|Kinyarwanda, French, English, Swahili|Plastic bags have been banned here since 2008.
+ST|São Tomé and Príncipe|São Tomé|Portuguese|The equator runs right through the tiny island of Rolas.
+SN|Senegal|Dakar|French|The water of Lake Retba is pink because of special microorganisms.
+SC|Seychelles|Victoria|Seychellois Creole, English, French|The coco de mer palm grows here — it has the largest seeds in the world.
+SL|Sierra Leone|Freetown|English|The name means "Lion Mountains".
+SO|Somalia|Mogadishu|Somali, Arabic|The longest coastline on mainland Africa.
+ZA|South Africa|Pretoria|12 languages: Zulu, Xhosa, Afrikaans, English and others|South Africa has three capitals: Pretoria, Cape Town and Bloemfontein.
+SS|South Sudan|Juba|English|The youngest country in the world — independent since 2011.
+SD|Sudan|Khartoum|Arabic, English|Sudan has more pyramids than Egypt.
+TZ|Tanzania|Dodoma|Swahili, English|Kilimanjaro, the highest mountain in Africa, is here.
+TG|Togo|Lomé|French|Togo is a narrow country, less than 100 km wide in places.
+TN|Tunisia|Tunis|Arabic|The ruins of ancient Carthage lie near the capital.
+UG|Uganda|Kampala|English, Swahili|About half of the world's mountain gorillas live here.
+ZM|Zambia|Lusaka|English|Locals call Victoria Falls "the Smoke that Thunders".
+ZW|Zimbabwe|Harare|English, Shona, Ndebele and others|The name means "stone houses", after the ancient city of Great Zimbabwe.
+AG|Antigua and Barbuda|St. John's|English|They say there are 365 beaches here — one for every day of the year.
+BS|Bahamas|Nassau|English|On Big Major Cay there are pigs that swim in the sea.
+BB|Barbados|Bridgetown|English|Barbados is the home country of the singer Rihanna.
+BZ|Belize|Belmopan|English|The Great Blue Hole is a huge underwater sinkhole off the coast of Belize.
+CA|Canada|Ottawa|English, French|Canada has the longest coastline in the world.
+CR|Costa Rica|San José|Spanish|Costa Rica has had no army since 1948.
+CU|Cuba|Havana|Spanish|The bee hummingbird, the smallest bird in the world, lives here.
+DM|Dominica|Roseau|English|The water in the "Boiling Lake" bubbles from volcanic heat.
+DO|Dominican Republic|Santo Domingo|Spanish|Santo Domingo is the oldest city founded by Europeans in the Americas.
+SV|El Salvador|San Salvador|Spanish|The smallest country in Central America, called the land of volcanoes.
+GD|Grenada|St. George's|English|"The Spice Isle": its flag shows a nutmeg.
+GT|Guatemala|Guatemala City|Spanish|The pyramids of the ancient Maya city of Tikal stand in Guatemala's jungle.
+HT|Haiti|Port-au-Prince|Haitian Creole, French|The first country where rebelling slaves won independence, in 1804.
+HN|Honduras|Tegucigalpa|Spanish|Copán preserves the ruins of an ancient Maya city with carved stone stelae.
+JM|Jamaica|Kingston|English|The home of sprinter Usain Bolt and reggae music.
+MX|Mexico|Mexico City|Spanish|Chocolate, corn and tomatoes came to the world from Mexico.
+NI|Nicaragua|Managua|Spanish|Sharks live in Lake Nicaragua — they swim in from the sea along a river.
+PA|Panama|Panama City|Spanish|The Panama Canal connects the Atlantic and Pacific oceans.
+KN|Saint Kitts and Nevis|Basseterre|English|The smallest country in the Western Hemisphere.
+LC|Saint Lucia|Castries|English|The only country named after a woman — Saint Lucy.
+VC|Saint Vincent and the Grenadines|Kingstown|English|The film "Pirates of the Caribbean" was shot here.
+TT|Trinidad and Tobago|Port of Spain|English|The steelpan, a musical instrument made from an oil drum, was invented here.
+US|United States|Washington, D.C.|English|The US flag has 50 stars — one for each state.
+AR|Argentina|Buenos Aires|Spanish|Aconcagua, the highest mountain in the Americas (6,961 m), is here.
+BO|Bolivia|Sucre|Spanish, Quechua, Aymara and others|The constitutional capital is Sucre, but the government sits in La Paz. Salar de Uyuni is the largest salt flat in the world.
+BR|Brazil|Brasília|Portuguese|More than half of the Amazon rainforest is in Brazil.
+CL|Chile|Santiago|Spanish|The Atacama Desert is one of the driest places on Earth.
+CO|Colombia|Bogotá|Spanish|Colombia is the world's largest producer of emeralds.
+EC|Ecuador|Quito|Spanish|The Galápagos Islands with their giant tortoises belong to Ecuador.
+GY|Guyana|Georgetown|English|The only country in South America where English is the official language.
+PY|Paraguay|Asunción|Spanish, Guarani|Paraguay's flag has two different sides: the coat of arms on the front and the treasury seal on the back.
+PE|Peru|Lima|Spanish, Quechua|The ancient Inca city of Machu Picchu stands high in the Andes.
+SR|Suriname|Paramaribo|Dutch|The smallest country in South America; over 90% of it is forest.
+UY|Uruguay|Montevideo|Spanish|Uruguay won the first FIFA World Cup in 1930.
+VE|Venezuela|Caracas|Spanish|Angel Falls is the highest waterfall in the world (979 m).
+AU|Australia|Canberra|English|The only country that covers a whole continent.
+FJ|Fiji|Suva|English, Fijian, Fiji Hindi|Fiji is made up of more than 300 islands.
+KI|Kiribati|South Tarawa|English, Gilbertese|One of the first countries to see the New Year.
+MH|Marshall Islands|Majuro|Marshallese, English|The country is made up of 29 atolls — rings of coral islands.
+FM|Micronesia|Palikir|English|Giant stone money is still kept on the island of Yap.
+NR|Nauru|Yaren|Nauruan, English|The third smallest country in the world; it has no official capital, and the government works in Yaren.
+NZ|New Zealand|Wellington|English, Māori|In 1893 women here became the first in the world to win the right to vote.
+PW|Palau|Ngerulmud|Palauan, English|Jellyfish Lake is home to millions of jellyfish that barely sting.
+PG|Papua New Guinea|Port Moresby|Tok Pisin, English, Hiri Motu|More than 800 languages are spoken here — more than in any other country.
+WS|Samoa|Apia|Samoan, English|In 2011 Samoa moved across the International Date Line and skipped a whole day — 30 December.
+SB|Solomon Islands|Honiara|English|Guadalcanal island was the site of one of the major battles of World War II.
+TO|Tonga|Nukuʻalofa|Tongan, English|The only kingdom in the Pacific that was never a colony.
+TV|Tuvalu|Funafuti|Tuvaluan, English|Tuvalu earns money by selling its internet domain, .tv.
+VU|Vanuatu|Port Vila|Bislama, English, French|Vanuatu has an underwater post office — you can send a postcard while snorkelling.`;
+const EN={};for(const l of RAW_EN.trim().split('\n')){const[code,name,cap,lang,fact]=l.split('|');EN[code]={name,cap,lang,fact}}
+const L10N={
+ru:{lessonNone:'Пока ни одной страны без ошибок — повтори карточки, и всё получится.',missL:'Где были ошибки',lessons:'Уроки',allC:'Все страны',howTo:'Урок — это 4–5 соседних стран: сначала карточки с лайфхаками для запоминания, потом сразу короткая проверка.',nC:(n,l)=>`Стран: ${n} · уроков: ${l}`,knownOf:(k,n)=>`Выучено ${k} из ${n}`,lesson:i=>`Урок ${i}`,start2:'Начать',toLessons:'К урокам',retryShort:'повтор ошибок',tip:'Лайфхак',more:'Ещё о стране: факт, медали, книга',next2:'Дальше',checkNow:'Проверить себя',back2:'Назад',lessonQ:(i,n)=>`Проверка · вопрос ${i} из ${n}`,retryMiss:'Повторить ошибки',nextLesson:'Следующий урок',lessonDone:(k,n)=>`Без ошибок: ${k} из ${n} стран — они отмечены как выученные.`,noKnownT:'Пока нет выученных карточек — отметь их в режиме «Учить».',whichq:'Какие вопросы',tcard:(i,n,k)=>`Карточка ${i} из ${n} · выучено ${k} из ${TRIVIA.length}`,showAns:'Показать ответ',allDone:'Все карточки выучены — теперь проверь себя!',fNew:'Ещё не выучила',book:'Самая известная книга',noBook:'Пока не добавлена',medals:'Олимпийские медали (1896–2026)',total:n=>`всего ${n}`,noMed:'Пока ни одной олимпийской медали',noNoc:'Не участвует в Олимпийских играх',medNote:'Без медалей исторических сборных (СССР, ГДР, Чехословакии и др.)',medSrc:'по данным Википедии',gold:'золото',silver:'серебро',bronze:'бронза',
+ tv:'Тривиа',tvh:'Вопросы по географии',tvsub:'Самые длинные реки, высокие горы, большие озёра и другие рекорды планеты.',allQ:'Все вопросы',tvq:(i,n,s)=>`Вопрос ${i} из ${n} · верно: ${s}`,title:'Атлас стран',sub:'Флаги, столицы, языки и место на карте — учи, потом проверяй себя',learn:'Учить',quiz:'Проверить себя',prog:n=>`Выучено ${n} из ${C.length}`,search:'Найти страну или столицу',
+ reg:{eu:'Европа',as:'Азия',af:'Африка',na:'Северная Америка',sa:'Южная Америка',oc:'Океания'},world:'Весь мир',
+ flag:'Флаг: ',capital:'Столица',language:'Язык',fact:'Интересный факт',rnd:'Случайная',know:'Выучила',prev:'Предыдущая',next:'Следующая',none:'Ничего не нашлось — попробуй другое слово.',
+ qh:'Проверь себя',what:'Что проверяем',part:'Часть света',howmany:'Сколько вопросов',which:'Какие страны',start:'Начать тест',stop:'Закончить',
+ types:{mix:'Всё вперемешку',f2c:'Флаг → страна',c2f:'Страна → флаг',c2cap:'Страна → столица',cap2c:'Столица → страна',c2lang:'Страна → язык',map:'Найди на карте'},
+ all:'Все страны',pAll:'Все',pKnown:'Только выученные',pErr:'Где ошибалась',
+ stat:(t,e)=>`Всего правильных ответов: ${t}. Стран, где последний ответ был с ошибкой: ${e}.`,stat0:'Выбери, что проверять, — и вперёд. Ошибки запоминаются, их потом можно повторить отдельно.',
+ noKnown:'Пока нет выученных стран в этой части света — отметь их во вкладке «Учить».',noErr:'Здесь нет стран с ошибками — отлично!',
+ count:(i,n,s)=>`Вопрос ${i} из ${n} · верно: ${s}`,where:n=>`Где находится ${n}?`,tapHint:'Нажми на страну на карте. Карту можно двигать и приближать.',give:'Не знаю — покажи',
+ whose:'Чей это флаг?',qc2f:n=>`Какой флаг у страны ${n}?`,qc2cap:n=>`Какая столица у страны ${n}?`,qcap2c:c=>`${c} — столица какой страны?`,qc2lang:n=>`На каком языке говорят в стране ${n}?`,flagOpt:'Вариант флага',
+ tapped:x=>`Ты нажала: ${x}.`,other:'другая территория',right:'Верно!',wrong:'Не совсем.',capOf:c=>`столица ${c}`,langL:'Язык: ',nx:'Дальше',seeRes:'Посмотреть итог',
+ msg:['Идеально!','Отличный результат!','Хорошо, есть что повторить.','Ничего страшного — повтори ошибки и попробуй снова.'],missH:'Ошибки — нажми, чтобы повторить карточку',rep:'Повторить ошибки',again:'Новый тест',
+ small:'Маленькая страна — отмечена кружком',mapfail:'Карта не загрузилась — проверь интернет и обнови страницу.',zin:'Приблизить',zout:'Отдалить',zall:'Весь мир'},
+en:{lessonNone:'No country without mistakes yet — review the cards and try again.',missL:'Where you made mistakes',lessons:'Lessons',allC:'All countries',howTo:'Each lesson is 4–5 neighbouring countries: first cards with memory tricks, then a quick check right away.',nC:(n,l)=>`${n} countries · ${l} lessons`,knownOf:(k,n)=>`Learned ${k} of ${n}`,lesson:i=>`Lesson ${i}`,start2:'Start',toLessons:'Lessons',retryShort:'mistakes review',tip:'Memory trick',more:'More: fact, medals, book',next2:'Next',checkNow:'Test myself',back2:'Back',lessonQ:(i,n)=>`Check · question ${i} of ${n}`,retryMiss:'Review mistakes',nextLesson:'Next lesson',lessonDone:(k,n)=>`No mistakes on ${k} of ${n} countries — they are marked as learned.`,noKnownT:'No learned cards yet — mark them in Learn mode.',whichq:'Which questions',tcard:(i,n,k)=>`Card ${i} of ${n} · learned ${k} of ${TRIVIA.length}`,showAns:'Show answer',allDone:'All cards learned — now test yourself!',fNew:'Not learned yet',book:'Most famous book',noBook:'Not added yet',medals:'Olympic medals (1896–2026)',total:n=>`total ${n}`,noMed:'No Olympic medals yet',noNoc:'Does not take part in the Olympics',medNote:'Not counting historical teams (USSR, East Germany, Czechoslovakia, etc.)',medSrc:'source: Wikipedia',gold:'gold',silver:'silver',bronze:'bronze',
+ tv:'Trivia',tvh:'Geography trivia',tvsub:'The longest rivers, highest mountains, biggest lakes and other world records.',allQ:'All questions',tvq:(i,n,s)=>`Question ${i} of ${n} · correct: ${s}`,title:'World Atlas',sub:'Flags, capitals, languages and places on the map — learn, then test yourself',learn:'Learn',quiz:'Test yourself',prog:n=>`Learned ${n} of ${C.length}`,search:'Search a country or capital',
+ reg:{eu:'Europe',as:'Asia',af:'Africa',na:'North America',sa:'South America',oc:'Oceania'},world:'Whole world',
+ flag:'Flag: ',capital:'Capital',language:'Language',fact:'Fun fact',rnd:'Random',know:'Learned',prev:'Previous',next:'Next',none:'Nothing found — try another word.',
+ qh:'Test yourself',what:'What to practise',part:'Region',howmany:'How many questions',which:'Which countries',start:'Start quiz',stop:'Finish',
+ types:{mix:'Mixed',f2c:'Flag → country',c2f:'Country → flag',c2cap:'Country → capital',cap2c:'Capital → country',c2lang:'Country → language',map:'Find on the map'},
+ all:'All countries',pAll:'All',pKnown:'Learned only',pErr:'My mistakes',
+ stat:(t,e)=>`Correct answers so far: ${t}. Countries where your last answer was wrong: ${e}.`,stat0:'Choose what to practise and go. Mistakes are saved so you can review them later.',
+ noKnown:'No learned countries in this region yet — mark them in the Learn tab.',noErr:'No mistakes here — great job!',
+ count:(i,n,s)=>`Question ${i} of ${n} · correct: ${s}`,where:n=>`Where is ${n}?`,tapHint:'Tap the country on the map. You can drag and zoom the map.',give:'I don’t know — show me',
+ whose:'Whose flag is this?',qc2f:n=>`Which is the flag of ${n}?`,qc2cap:n=>`What is the capital of ${n}?`,qcap2c:c=>`${c} is the capital of which country?`,qc2lang:n=>`What language is spoken in ${n}?`,flagOpt:'Flag option',
+ tapped:x=>`You tapped: ${x}.`,other:'another territory',right:'Correct!',wrong:'Not quite.',capOf:c=>`capital ${c}`,langL:'Language: ',nx:'Next',seeRes:'See results',
+ msg:['Perfect!','Great result!','Good — a few things to review.','No worries — review your mistakes and try again.'],missH:'Mistakes — tap to review the card',rep:'Review mistakes',again:'New quiz',
+ small:'Small country — marked with a circle',mapfail:'The map didn’t load — check your connection and refresh.',zin:'Zoom in',zout:'Zoom out',zall:'Whole world'}};
+let LANG=(()=>{try{return localStorage.getItem('atlas.lang')||'ru'}catch(e){return 'ru'}})();if(!L10N[LANG])LANG='ru';
+let T=L10N[LANG];
+
+for(const c of C){c.en=EN[c.code]||c.ru}
+const RAW_BOOKS=`AL|«Генерал мёртвой армии»|Исмаил Кадаре|The General of the Dead Army|Ismail Kadare|1963
+AT|«Шахматная новелла»|Стефан Цвейг|The Royal Game (Chess Story)|Stefan Zweig|1942
+BY|«Новая земля»|Якуб Колас|The New Land|Yakub Kolas|1923
+BE|«Легенда об Уленшпигеле»|Шарль де Костер|The Legend of Thyl Ulenspiegel|Charles De Coster|1867
+BA|«Мост на Дрине»|Иво Андрич|The Bridge on the Drina|Ivo Andrić|1945
+BG|«Под игом»|Иван Вазов|Under the Yoke|Ivan Vazov|1894
+HR|«Возвращение Филипа Латиновича»|Мирослав Крлежа|The Return of Philip Latinowicz|Miroslav Krleža|1932
+CZ|«Похождения бравого солдата Швейка»|Ярослав Гашек|The Good Soldier Švejk|Jaroslav Hašek|1923
+DK|«Сказки»|Ганс Христиан Андерсен|Fairy Tales|Hans Christian Andersen|1835
+EE|«Правда и справедливость»|Антон Хансен Таммсааре|Truth and Justice|A. H. Tammsaare|1926
+FI|«Калевала»|Элиас Лённрот|The Kalevala|Elias Lönnrot|1835
+FR|«Маленький принц»|Антуан де Сент-Экзюпери|The Little Prince|Antoine de Saint-Exupéry|1943
+DE|«Фауст»|Иоганн Вольфганг Гёте|Faust|Johann Wolfgang von Goethe|1808
+GR|«Одиссея»|Гомер|The Odyssey|Homer|около VIII в. до н. э.~c. 8th century BC
+HU|«Звёзды Эгера»|Геза Гардони|Eclipse of the Crescent Moon|Géza Gárdonyi|1899
+IS|«Сага о Ньяле»|неизвестный автор|Njáls saga|unknown author|XIII век~13th century
+IE|«Улисс»|Джеймс Джойс|Ulysses|James Joyce|1922
+IT|«Божественная комедия»|Данте Алигьери|The Divine Comedy|Dante Alighieri|1320
+LV|«Лачплесис»|Андрейс Пумпурс|Lāčplēsis|Andrejs Pumpurs|1888
+LT|«Времена года»|Кристионас Донелайтис|The Seasons|Kristijonas Donelaitis|1818
+ME|«Горный венец»|Петр II Петрович-Негош|The Mountain Wreath|Petar II Petrović-Njegoš|1847
+NL|«Дневник Анны Франк»|Анна Франк|The Diary of a Young Girl|Anne Frank|1947
+NO|«Мир Софии»|Юстейн Гордер|Sophie's World|Jostein Gaarder|1991
+PL|«Пан Тадеуш»|Адам Мицкевич|Pan Tadeusz|Adam Mickiewicz|1834
+PT|«Лузиады»|Луис де Камоэнс|The Lusiads|Luís de Camões|1572
+RO|«Ион»|Ливиу Ребряну|Ion|Liviu Rebreanu|1920
+RU|«Война и мир»|Лев Толстой|War and Peace|Leo Tolstoy|1869
+RS|«Хазарский словарь»|Милорад Павич|Dictionary of the Khazars|Milorad Pavić|1984
+SI|«Стихотворения»|Франце Прешерн|Poems (Poezije)|France Prešeren|1847
+ES|«Дон Кихот»|Мигель де Сервантес|Don Quixote|Miguel de Cervantes|1605
+SE|«Пеппи Длинныйчулок»|Астрид Линдгрен|Pippi Longstocking|Astrid Lindgren|1945
+CH|«Хайди»|Иоханна Спири|Heidi|Johanna Spyri|1880
+UA|«Кобзарь»|Тарас Шевченко|Kobzar|Taras Shevchenko|1840
+GB|«Гарри Поттер и философский камень»|Джоан Роулинг|Harry Potter and the Philosopher's Stone|J. K. Rowling|1997
+AF|«Бегущий за ветром»|Халед Хоссейни|The Kite Runner|Khaled Hosseini|2003
+AM|«Давид Сасунский»|народный эпос|David of Sassoun|folk epic|сложился в VIII–X вв.~took shape in the 8th–10th centuries
+AZ|«Али и Нино»|Курбан Саид|Ali and Nino|Kurban Said|1937
+CN|«Путешествие на Запад»|У Чэнъэнь|Journey to the West|Wu Cheng'en|XVI век~16th century
+GE|«Витязь в тигровой шкуре»|Шота Руставели|The Knight in the Panther's Skin|Shota Rustaveli|XII век~12th century
+IN|«Махабхарата»|по преданию, Вьяса|The Mahabharata|traditionally attributed to Vyasa|древний эпос~ancient epic
+ID|«Мир человеческий»|Прамудья Ананта Тур|This Earth of Mankind|Pramoedya Ananta Toer|1980
+IR|«Шахнаме»|Фирдоуси|Shahnameh|Ferdowsi|1010
+IQ|«Эпос о Гильгамеше»|неизвестный автор|The Epic of Gilgamesh|unknown author|древняя Месопотамия~ancient Mesopotamia
+IL|«Sapiens. Краткая история человечества»|Юваль Ной Харари|Sapiens: A Brief History of Humankind|Yuval Noah Harari|2011
+JP|«Норвежский лес»|Харуки Мураками|Norwegian Wood|Haruki Murakami|1987
+KZ|«Путь Абая»|Мухтар Ауэзов|The Path of Abai|Mukhtar Auezov|1942–1956
+KG|«Джамиля»|Чингиз Айтматов|Jamilia|Chinghiz Aitmatov|1958
+LB|«Пророк»|Джебран Халиль Джебран|The Prophet|Kahlil Gibran|1923
+MN|«Сокровенное сказание монголов»|неизвестный автор|The Secret History of the Mongols|unknown author|XIII век~13th century
+NP|«Муна Мадан»|Лакшми Прасад Девкота|Muna Madan|Laxmi Prasad Devkota|1936
+KR|«Вегетарианка»|Хан Ган|The Vegetarian|Han Kang|2007
+OM|«Небесные тела»|Джоха аль-Харти|Celestial Bodies|Jokha Alharthi|2010
+PK|«Я — Малала»|Малала Юсуфзай|I Am Malala|Malala Yousafzai|2013
+PH|«Не прикасайся ко мне»|Хосе Рисаль|Noli Me Tángere|José Rizal|1887
+SA|«Города соли»|Абдуль Рахман Муниф|Cities of Salt|Abdul Rahman Munif|1984
+TH|«Кхун Чанг Кхун Пхаен»|народная поэма|Khun Chang Khun Phaen|folk epic|сложилась в XVII–XIX вв.~took shape in the 17th–19th centuries
+TR|«Меня зовут Красный»|Орхан Памук|My Name Is Red|Orhan Pamuk|1998
+TM|«Стихи»|Махтумкули|Poems|Magtymguly|XVIII век~18th century
+UZ|«Минувшие дни»|Абдулла Кадыри|Days Gone By|Abdulla Qodiriy|1926
+VN|«Повесть о Киеу»|Нгуен Зу|The Tale of Kiều|Nguyễn Du|1820
+DZ|«Неджма»|Катеб Ясин|Nedjma|Kateb Yacine|1956
+AO|«Майомбе»|Пепетела|Mayombe|Pepetela|1980
+CM|«Старый негр и медаль»|Фердинанд Ойоно|The Old Man and the Medal|Ferdinand Oyono|1956
+CG|«Сломанный бокал»|Ален Мабанку|Broken Glass|Alain Mabanckou|2005
+CI|«Солнца независимостей»|Ахмаду Курума|The Suns of Independence|Ahmadou Kourouma|1968
+EG|«Каирская трилогия»|Нагиб Махфуз|The Cairo Trilogy|Naguib Mahfouz|1956–1957
+ET|«Кебра Нагаст»|неизвестный автор|Kebra Nagast|unknown author|XIV век~14th century
+GH|«Прекрасные ещё не родились»|Айи Квеи Арма|The Beautyful Ones Are Not Yet Born|Ayi Kwei Armah|1968
+GN|«Африканский ребёнок»|Камара Лайе|The Dark Child|Camara Laye|1953
+KE|«Пшеничное зерно»|Нгуги ва Тхионго|A Grain of Wheat|Ngũgĩ wa Thiong'o|1967
+LS|«Чака»|Томас Мофоло|Chaka|Thomas Mofolo|1925
+ML|«Сундьята»|народный эпос|The Epic of Sundiata|folk epic|XIII век~13th century
+MA|«Голый хлеб»|Мохамед Шукри|For Bread Alone|Mohamed Choukri|1973
+MZ|«Сомнамбулическая земля»|Миа Коуту|Sleepwalking Land|Mia Couto|1992
+NG|«Распад»|Чинуа Ачебе|Things Fall Apart|Chinua Achebe|1958
+SN|«Такое длинное письмо»|Мариама Ба|So Long a Letter|Mariama Bâ|1979
+SO|«Карты»|Нуруддин Фарах|Maps|Nuruddin Farah|1986
+ZA|«Долгий путь к свободе»|Нельсон Мандела|Long Walk to Freedom|Nelson Mandela|1994
+SD|«Сезон паломничества на Север»|Тайиб Салих|Season of Migration to the North|Tayeb Salih|1966
+TZ|«Рай»|Абдулразак Гурна|Paradise|Abdulrazak Gurnah|1994
+UG|«Песнь Лавино»|Окот п'Битек|Song of Lawino|Okot p'Bitek|1966
+ZW|«Нервные состояния»|Цици Дангарембга|Nervous Conditions|Tsitsi Dangarembga|1988
+AG|«Люси»|Ямайка Кинкейд|Lucy|Jamaica Kincaid|1990
+BB|«В замке моей кожи»|Джордж Ламминг|In the Castle of My Skin|George Lamming|1953
+CA|«Энн из Зелёных Мезонинов»|Люси Мод Монтгомери|Anne of Green Gables|Lucy Maud Montgomery|1908
+CU|«Царство земное»|Алехо Карпентьер|The Kingdom of This World|Alejo Carpentier|1949
+DM|«Широкое Саргассово море»|Джин Рис|Wide Sargasso Sea|Jean Rhys|1966
+DO|«Короткая фантастическая жизнь Оскара Вау»|Джуно Диас|The Brief Wondrous Life of Oscar Wao|Junot Díaz|2007
+GT|«Сеньор Президент»|Мигель Анхель Астуриас|Mr. President|Miguel Ángel Asturias|1946
+HT|«Хозяева росы»|Жак Румен|Masters of the Dew|Jacques Roumain|1944
+JM|«Краткая история семи убийств»|Марлон Джеймс|A Brief History of Seven Killings|Marlon James|2014
+MX|«Педро Парамо»|Хуан Рульфо|Pedro Páramo|Juan Rulfo|1955
+NI|«Лазурь»|Рубен Дарио|Azul…|Rubén Darío|1888
+LC|«Омерос»|Дерек Уолкотт|Omeros|Derek Walcott|1990
+TT|«Дом для мистера Бисваса»|В. С. Найпол|A House for Mr Biswas|V. S. Naipaul|1961
+US|«Убить пересмешника»|Харпер Ли|To Kill a Mockingbird|Harper Lee|1960
+AR|«Мартин Фьерро»|Хосе Эрнандес|Martín Fierro|José Hernández|1872
+BR|«Алхимик»|Пауло Коэльо|The Alchemist|Paulo Coelho|1988
+CL|«Дом духов»|Исабель Альенде|The House of the Spirits|Isabel Allende|1982
+CO|«Сто лет одиночества»|Габриэль Гарсиа Маркес|One Hundred Years of Solitude|Gabriel García Márquez|1967
+PY|«Я, Верховный»|Аугусто Роа Бастос|I, the Supreme|Augusto Roa Bastos|1974
+PE|«Город и псы»|Марио Варгас Льоса|The Time of the Hero|Mario Vargas Llosa|1963
+UY|«Вскрытые вены Латинской Америки»|Эдуардо Галеано|Open Veins of Latin America|Eduardo Galeano|1971
+VE|«Донья Барбара»|Ромуло Гальегос|Doña Bárbara|Rómulo Gallegos|1929
+AU|«Поющие в терновнике»|Колин Маккалоу|The Thorn Birds|Colleen McCullough|1977
+MH|«Iep Jāltok»|Кэти Джетнил-Киджинер|Iep Jāltok: Poems from a Marshallese Daughter|Kathy Jetñil-Kijiner|2017
+NZ|«Светила»|Элеанор Каттон|The Luminaries|Eleanor Catton|2013
+PG|«Крокодил»|Винсент Эри|The Crocodile|Vincent Eri|1970
+WS|«Сыновья возвращаются домой»|Альберт Вендт|Sons for the Return Home|Albert Wendt|1973
+TO|«Сказки Тиконгов»|Эпели Хауофа|Tales of the Tikongs|Epeli Hau'ofa|1983`;
+const BOOKS={};for(const l of RAW_BOOKS.split('\n')){const[k,rt,ra,et,ea,y]=l.split('|');const[yr,ye]=y.includes('~')?y.split('~'):[y,y];BOOKS[k]={ru:[rt,ra,yr],en:[et,ea,ye]}}
+const LESSONS={"eu":[["IS","IE","GB","NL","BE"],["LU","DE","LI","AT","CZ"],["SI","HR","BA","ME","AL"],["MK","RS","HU","SK","PL"],["LT","LV","EE","BY","UA"],["MD","RO","BG","GR","CY"],["MT","IT","VA","SM","MC"],["CH","FR","AD","ES","PT"],["DK","SE","NO","FI","RU"]],"as":[["TR","GE","AM","AZ","IR"],["SY","LB","IL","JO"],["IQ","KW","BH","QA"],["SA","YE","OM","AE"],["KZ","UZ","TM","KG","TJ"],["AF","PK","IN","NP","BT"],["BD","LK","MV","MM"],["CN","MN","KP","KR","JP"],["TH","LA","VN","KH","MY"],["SG","ID","BN","PH","TL"]],"af":[["MA","MR","CV","SN","GM"],["GW","GN","SL","LR","CI"],["GH","TG","BJ","BF","ML"],["NE","NG","CM","GQ","GA"],["ST","CG","CD","CF"],["BI","RW","UG","KE","TZ"],["MW","MZ","ZW","ZM","AO"],["NA","BW","ZA","LS","SZ"],["SD","SS","ET","ER","DJ"],["SO","KM","SC","MG","MU"],["TD","LY","EG","TN","DZ"]],"na":[["CA","US","MX","GT","BZ"],["SV","HN","NI","CR","PA"],["JM","CU","BS","HT","DO"],["KN","AG","DM","LC"],["VC","GD","TT","BB"]],"sa":[["CO","VE","GY","SR"],["BR","BO","PY","UY"],["AR","CL","PE","EC"]],"oc":[["AU","PG","SB","VU","FJ"],["TO","WS","TV","NR","MH"],["FM","PW","NZ","KI"]]};
+const TIPS={};for(const l of `AL|«Тирана» звучит как «тиран» — представь грозного чёрного двуглавого орла на красном флаге.|“Tirana” sounds like “tyrant” — picture the fierce black double-headed eagle on the red flag.
+AD|Столица — это имя страны плюс «ла-Велья» («старая»): «Старая Андорра».|The capital is the country’s name plus “la Vella” (“the old”): Old Andorra.
+AT|Вена — венский вальс. Флаг красный-белый-красный, как вафля с белым кремом.|Vienna — the Viennese waltz. The flag is red-white-red, like a wafer with cream inside.
+BY|Минск звучит как «миска» молока — белого, как в названии «Белая Русь».|Minsk — think of a white mink, white like “Belarus” (“White Rus’”).
+BE|Брюссель — брюссельская капуста. Флаг — цвета Германии, только полосы стоят вертикально.|Brussels — Brussels sprouts! The flag has Germany’s colours, but the stripes stand upright.
+BA|«Сара едет в Сараево». Жёлтый треугольник на флаге похож на форму самой страны.|“Sara goes to Sarajevo.” The yellow triangle on the flag echoes the country’s triangular shape.
+BG|София значит «мудрость» — представь мудрую болгарку Софию.|Sofia means “wisdom” — imagine a wise Bulgarian named Sofia.
+HR|Загреб — «за гребнем» гор. На флаге герб в красно-белую клетку, как шахматная доска.|Zagreb — think of Croatia’s zigzag coast. The flag has a red-and-white chessboard shield.
+CY|Никосия — «Ника», богиня победы, на острове Афродиты. На флаге нарисован сам остров.|Nicosia — Nike, goddess of victory, on Aphrodite’s island. The flag shows the island itself.
+CZ|Прага — «город ста шпилей». Чешский флаг — единственный с синим клином слева.|Prague — “city of a hundred spires.” The Czech flag is the one with a blue wedge on the left.
+DK|Копенгаген значит «купеческая гавань». Белый крест на красном — старейший флаг мира.|Copenhagen means “merchants’ harbour.” The white cross on red is the oldest national flag still in use.
+EE|Флаг: синее небо, чёрная земля, белый снег. Таллин — старый город с башнями на берегу моря.|The flag: blue sky, black soil, white snow. Tallinn — think “tall inn” on the Baltic.
+FI|Синий крест на белом — синие озёра и белый снег. Хельсинки — «Хель-синий».|A blue cross on white = blue lakes and white snow. HelSINKi “sinks” into the Baltic.
+FR|Париж — Эйфелева башня. Флаг сине-бело-красный, полосы вертикальные.|Paris — the Eiffel Tower. The flag is blue-white-red, in vertical stripes.
+DE|Символ Берлина — медведь (по-немецки Bär). Флаг сверху вниз: чёрный, красный, золотой.|Berlin’s symbol is a bear (“Bär”). The flag top to bottom: black, red, gold.
+GR|Афины названы в честь богини Афины. На флаге 9 сине-белых полос, как морские волны.|Athens is named after the goddess Athena. The flag has 9 blue-and-white stripes like waves.
+HU|Будапешт — это два города, Буда и Пешт, по берегам Дуная. Флаг — итальянские цвета, только лёжа.|Budapest is two towns, Buda and Pest, on either side of the Danube. The flag is Italy’s colours lying down.
+IS|Рейкьявик значит «дымная бухта» — от пара горячих источников.|Reykjavík means “smoky bay” — from the steam of hot springs.
+IE|Дублин. Флаг зелёный-белый-оранжевый; у Кот-д’Ивуара те же цвета, но наоборот.|Dublin. The flag is green-white-orange; Côte d’Ivoire has the same colours in reverse.
+IT|«Все дороги ведут в Рим». Флаг как пицца: базилик, моцарелла, томат.|“All roads lead to Rome.” The flag is a pizza: basil, mozzarella, tomato.
+LV|Рига стоит на Рижском заливе. Флаг тёмно-красный, как вишнёвый сок, с тонкой белой полосой.|Riga sits on the Gulf of Riga. The flag is dark cherry-red with a thin white stripe.
+LI|На флаге корона: в замке над Вадуцем живёт князь.|The flag has a crown: a prince lives in the castle above Vaduz.
+LT|Флаг — светофор вверх ногами: жёлтый, зелёный, красный. Столица — Вильнюс.|The flag is an upside-down traffic light: yellow, green, red. The capital is Vilnius.
+LU|Столица называется так же, как страна. Флаг почти как у Нидерландов, но голубее.|The capital has the same name as the country. The flag is like the Netherlands’ but lighter blue.
+MT|Валлетта — город-крепость за высоким «валом» стен.|Valletta — a fortress city behind high walls (“wall-etta”).
+MD|Кишинёв — представь кишмиш (изюм) из молдавского винограда.|Chișinău — think “kiss now” in wine country.
+MC|Столица называется так же, как страна. Флаг красно-белый, как у Индонезии.|The capital has the same name as the country. The flag is red over white, like Indonesia’s.
+ME|Подгорица — «под горой», у подножия чёрных гор.|Podgorica means “under the little hill” — below the black mountains.
+NL|Амстердам — дамба на реке Амстел. Флаг красный-белый-синий.|Amsterdam = a dam on the Amstel river. The flag is red-white-blue.
+MK|На флаге солнце с восемью лучами. Скопье — родина Матери Терезы.|The flag is a sun with eight rays. Skopje is Mother Teresa’s birthplace.
+NO|Осло — «ослик» плывёт по фьордам. Флаг — красный с синим крестом в белой рамке.|Oslo — “O, slow!” sailing through the fjords. The flag is red with a blue cross edged in white.
+PL|Варшава на реке Висле. Флаг: белый сверху, красный снизу — Монако и Индонезия наоборот.|Warsaw on the Vistula. The flag: white on top, red below — the reverse of Monaco and Indonesia.
+PT|Лиссабон — «лиса в порту»: отсюда уплывали мореплаватели.|Lisbon — “lis-bon voyage!”: the great explorers sailed from Lisbon.
+RO|Бухарест — «бух, и на отдых» в стране Дракулы. Флаг почти как у Чада.|Bucharest — “Buck, a rest!” in Dracula’s land. The flag is almost identical to Chad’s.
+RU|Москва. Флаг сверху вниз: Белый, Синий, Красный — «БСК».|Moscow. The flag top to bottom: White, Blue, Red — “WBR”.
+SM|Столица называется так же, как страна — в честь святого Марина.|The capital has the same name as the country — named after Saint Marinus.
+RS|Белград значит «белый город».|Belgrade means “white city”.
+SK|Братислава — «брат»: Словакия — брат Чехии. На гербе двойной крест на трёх холмах.|Bratislava — “brat” means “brother”: Slovakia is Czechia’s sibling. A double cross on three hills on the flag.
+SI|Любляна звучит как «любимая». На флаге гора Триглав.|Ljubljana sounds like “beloved” in Slavic languages. The flag shows Mount Triglav.
+ES|Мадрид — «мадре», мать Испании. Жёлтая полоса на флаге вдвое шире красных.|Madrid — “madre”, the mother city. The yellow band on the flag is twice as wide as the red ones.
+SE|Стокгольм на островах. Жёлтый крест на синем — цвета ИКЕА.|Stockholm sits on islands. A yellow cross on blue — IKEA colours.
+CH|Берн, как и Берлин, — от «медведя». Квадратный флаг с крестом похож на аптечку.|Bern, like Berlin, comes from “bear”. The square flag with a cross looks like a first-aid kit.
+UA|Флаг: синее небо над жёлтым пшеничным полем. Столица — Киев на Днепре.|The flag: blue sky over a yellow wheat field. The capital is Kyiv on the Dnipro.
+GB|Лондон — Биг-Бен. Флаг «Юнион Джек» собран из трёх крестов.|London — Big Ben. The Union Jack combines three crosses.
+VA|Город-государство внутри Рима. На флаге ключи святого Петра.|A city-state inside Rome. The flag shows St Peter’s keys.
+AF|Кабул — «кабель», натянутый через горы Гиндукуш.|Kabul sounds like “cable” strung across the Hindu Kush mountains.
+AM|Ереван смотрит на гору Арарат. Оранжевая полоса флага — как абрикос.|Yerevan looks out at Mount Ararat. The flag’s orange stripe — think apricot.
+AZ|Баку — «бак с нефтью» у Каспийского моря.|Baku — the oil capital, “back” on the Caspian Sea.
+BH|Манама — «мама манит» на жаркий остров.|Manama — “my mama” on a hot island.
+BD|Флаг — красное солнце на зелёном, как японский, но на зелёном поле. Столица — Дакка.|The flag is a red sun on green — like Japan’s, but on a green field. The capital is Dhaka.
+BT|На флаге Громовой дракон. Тхимпху — «тихо, пух», дракон спит в облаках.|The Thunder Dragon is on the flag. Thimphu — “thump-hoo” goes the dragon.
+BN|Бандар-Сери-Бегаван длинный, как титул султана. «Бандар» значит «порт».|Bandar Seri Begawan is as long as the Sultan’s title. “Bandar” means port.
+KH|Пномпень: «пном» значит «холм». Это единственный флаг со зданием — храмом Ангкор-Ват.|Phnom Penh: “phnom” means hill. The only flag with a building on it — Angkor Wat.
+CN|Пекин — пекинская утка. Пять жёлтых звёзд на красном.|Beijing — Peking duck. Five yellow stars on red.
+GE|«Тбили» значит «тёплый» — город тёплых серных бань. На флаге пять красных крестов.|“Tbili” means warm — the city of hot sulphur baths. The flag has five red crosses.
+IN|Нью-Дели — «новый Дели». В центре флага синее колесо.|New Delhi. A blue wheel sits in the middle of the flag.
+ID|Джакарта. Флаг красный над белым — как у Монако.|Jakarta. The flag is red over white — the same as Monaco’s.
+IR|ТегЕРАН — в названии спрятано «Иран».|TehRAN ends like IRAN.
+IQ|Багдад — город сказок «1001 ночи».|Baghdad — the city of the Arabian Nights.
+IL|Иерусалим. На флаге синяя звезда Давида.|Jerusalem. The flag shows the blue Star of David.
+JP|Токио — анаграмма Киото, старой столицы. Флаг — красное солнце на белом.|Tokyo is an anagram of Kyoto, the old capital. The flag is a red sun on white.
+JO|Амман — рядом течёт река Иордан, давшая имя стране.|Amman — near the Jordan River that gave the country its name.
+KZ|Астана буквально значит «столица». На флаге солнце и орёл на голубом.|Astana literally means “capital”. The flag shows a sun and an eagle on sky blue.
+KW|Столица — Эль-Кувейт, город с тем же именем.|The capital is Kuwait City — same name as the country.
+KG|Бишкек — так называют мешалку для кумыса. На флаге солнце и купол юрты.|Bishkek is named after a paddle for churning kumis. The flag shows a sun with a yurt roof.
+LA|Вьентьян — «город сандалового дерева» на извилистом Меконге.|Vientiane — “city of sandalwood” on the winding Mekong.
+LB|Бейрут. На флаге зелёный ливанский кедр.|Beirut. A green cedar tree is on the flag.
+MY|Куала-Лумпур значит «грязное устье». Флаг похож на американский, но с полумесяцем.|Kuala Lumpur means “muddy confluence”. The flag looks like the US flag with a crescent.
+MV|Мале — «мало» земли: крошечная столица на острове.|Malé — a “small” island capital.
+MN|Улан-Батор значит «красный богатырь».|Ulaanbaatar means “red hero”.
+MM|Нейпьидо значит «обитель царей» — новая столица, а не Янгон.|Naypyidaw means “abode of kings” — a new capital, not Yangon.
+NP|Флаг из двух треугольников, как вершины Гималаев. Столица — Катманду.|The double-triangle flag looks like Himalayan peaks. The capital is Kathmandu.
+KP|Пхеньян — столица Севера; Сеул — столица Юга.|Pyongyang is the capital of the North; Seoul of the South.
+KR|«Сеул» по-корейски и значит «столица». На флаге знак инь-ян.|“Seoul” simply means “capital” in Korean. The flag has a yin-yang.
+OM|Маскат — звучит как «мускат». Оман пахнет ладаном.|Muscat — like muscat grapes. Oman smells of frankincense.
+PK|Исламабад — «город ислама». Белый полумесяц на зелёном.|Islamabad = “city of Islam”. A white crescent on green.
+PH|Манила манит на 7600 островов.|Manila — think manila envelopes sent to 7,600 islands.
+QA|Доха — можно «дохнуть» от жары. Флаг бордовый с белой «пилой».|Doha. The maroon flag has a white zigzag edge.
+SA|Эр-Рияд значит «сады». На флаге меч.|Riyadh means “gardens”. A sword is on the flag.
+SG|Сингапур — «город льва». Столица называется так же, как страна.|Singapore = “Lion City”. Capital and country share the name.
+LK|Запомни короче: «Котте». А крупнейший город — Коломбо.|Just remember “Kotte”. The biggest city is Colombo.
+SY|Дамаск — дамасская сталь.|Damascus — Damascus steel.
+TJ|Душанбе значит «понедельник» — день базара.|Dushanbe means “Monday” — market day.
+TH|Бангкок — тук-тук и полосы флага: красный-белый-синий-белый-красный.|Bangkok — tuk-tuks. The flag: red-white-blue-white-red.
+TL|Дили. Остров Тимор «поделён» на две страны.|Dili. The island of Timor is divided between two countries.
+TR|Анкара — это старая Ангора: ангорские кошки и козы. Не Стамбул!|Ankara is old Angora — Angora cats and goats. Not Istanbul!
+TM|Ашхабад — «город любви». На флаге полоса ковровых узоров.|Ashgabat — “city of love”. The flag has a stripe of carpet patterns.
+AE|Абу-Даби, а не Дубай!|Abu Dhabi — not Dubai!
+UZ|Ташкент значит «каменный город».|Tashkent means “stone city”.
+VN|Ханой. Жёлтая звезда на красном.|Hanoi. A yellow star on red.
+YE|Сана — древний город высоко в горах.|Sanaa — an ancient city high in the mountains.
+DZ|Столица почти совпадает с названием страны: Алжир — Алжир.|Algiers ≈ Algeria.
+AO|Луанда — «луа» по-португальски «луна». На флаге шестерня и мачете.|Luanda — “lua” is Portuguese for moon. The flag shows a cog and a machete.
+BJ|Порто-Ново значит «новый порт».|Porto-Novo means “new port”.
+BW|Габороне. Чёрно-белая полоса на голубом флаге — как зебра.|Gaborone. The black-and-white band on the blue flag — like a zebra.
+BF|Уагадугу — произноси как бой барабана: уа-га-ду-гу.|Ouagadougou — say it like a drumbeat: wa-ga-doo-goo.
+BI|Гитега звучит как «гитара», но Бурунди славится барабанами.|Gitega sounds like “guitar”, but Burundi is famous for drums.
+CV|Прая значит «пляж».|Praia means “beach”.
+CM|Яунде — столица, а крупнейший город — Дуала.|Yaoundé is the capital; the biggest city is Douala.
+CF|Банги — «бах!» прямо в центре Африки.|Bangui — “bang” in the middle of Africa.
+TD|Нджамена значит «место отдыха». Флаг почти как у Румынии.|N’Djamena means “place of rest”. The flag is almost identical to Romania’s.
+KM|Морони — «в море», на острове.|Moroni — “more on” the sea, on an island.
+CG|Браззавиль стоит напротив Киншасы через реку Конго.|Brazzaville faces Kinshasa across the Congo River.
+CD|Киншаса — «кинь шар» через реку в Браззавиль.|Kinshasa — the “kin” across the river from Brazzaville.
+CI|Ямусукро — столица, Абиджан — крупный город. Флаг — ирландский наоборот: оранжевый слева.|Yamoussoukro is the capital, Abidjan the big city. The flag is Ireland’s reversed: orange first.
+DJ|Столица называется так же, как страна.|The capital has the same name as the country.
+EG|Каир — пирамиды рядом, в Гизе.|Cairo — the pyramids are right next to it, at Giza.
+GQ|Малабо — на острове, а не на материке.|Malabo is on an island, not the mainland.
+ER|Асмэра — «маленький Рим».|Asmara — “Little Rome”.
+SZ|Мбабане. На флаге щит воина и копья.|Mbabane. The flag shows a warrior’s shield and spears.
+ET|Аддис-Абеба значит «новый цветок».|Addis Ababa means “new flower”.
+GA|Либревиль — «свободный город».|Libreville = “free town”.
+GM|Банжул — «банджо на реке» Гамбии.|Banjul — a banjo on the Gambia River.
+GH|Аккра. Чёрная звезда в центре флага.|Accra. A black star in the centre of the flag.
+GN|Конакри. Флаг красный-жёлтый-зелёный — как у Мали, только наоборот.|Conakry. The flag is red-yellow-green — Mali’s in reverse.
+GW|Бисау — столица спрятана в названии страны.|Bissau — the capital is hidden in the country’s name.
+KE|Найроби значит «прохладная вода». На флаге щит масаи.|Nairobi means “cool water”. A Maasai shield is on the flag.
+LS|Масеру. На флаге — соломенная шляпа басуто.|Maseru. The flag shows a Basotho straw hat.
+LR|Монровия — в честь президента США Монро. Флаг похож на американский.|Monrovia is named after US President Monroe. The flag looks like the US flag.
+LY|Триполи значит «три города».|Tripoli means “three cities”.
+MG|Антананариву значит «город тысячи (воинов)».|Antananarivo means “city of the thousand (warriors)”.
+MW|Лилонгве — «лонг», длинный, как озеро Малави.|Lilongwe — “long”, like long Lake Malawi.
+ML|Бамако значит «крокодилья река». Флаг зелёный-жёлтый-красный.|Bamako means “crocodile river”. The flag is green-yellow-red.
+MR|Нуакшот. Зелёный флаг с полумесяцем и красными полосами.|Nouakchott. A green flag with a crescent and red stripes.
+MU|Порт-Луи — порт короля Людовика. Флаг из четырёх полос: красный, синий, жёлтый, зелёный.|Port Louis — King Louis’s port. The flag has four stripes: red, blue, yellow, green.
+MA|Рабат, а не Касабланка! Зелёная звезда на красном.|Rabat — not Casablanca! A green star on red.
+MZ|Мапуту. На флаге автомат, мотыга и книга.|Maputo. The flag shows a rifle, a hoe and a book.
+NA|Виндхук значит «ветреный угол».|Windhoek means “windy corner”.
+NE|Ниамей стоит на реке Нигер. В центре флага оранжевое солнце.|Niamey is on the Niger River. An orange sun sits in the middle of the flag.
+NG|Абуджа, а не Лагос! Флаг зелёный-белый-зелёный.|Abuja — not Lagos! The flag is green-white-green.
+RW|Кигали. Золотое солнце в углу голубого флага.|Kigali. A golden sun in the corner of the blue flag.
+ST|Столица называется как главный остров — Сан-Томе.|The capital shares its name with the main island — São Tomé.
+SN|Дакар — ралли «Париж — Дакар».|Dakar — the Paris–Dakar rally.
+SC|Виктория — «победа». Флаг — лучи, расходящиеся веером.|Victoria — “victory”. The flag is a fan of rays.
+SL|Фритаун — «свободный город».|Freetown — a town for freed people.
+SO|Могадишо. Белая звезда на голубом.|Mogadishu. A white star on light blue.
+ZA|Три столицы: Претория, Кейптаун, Блумфонтейн. В тесте ответ — Претория.|Three capitals: Pretoria, Cape Town, Bloemfontein. In the quiz the answer is Pretoria.
+SS|Джуба — столица самой молодой страны мира.|Juba — capital of the world’s youngest country.
+SD|Хартум — здесь сливаются Голубой и Белый Нил.|Khartoum — where the Blue and White Nile meet.
+TZ|Додома, а не Дар-эс-Салам!|Dodoma — not Dar es Salaam!
+TG|Ломе — у моря, на узкой полоске страны.|Lomé — by the sea, on the country’s narrow strip of coast.
+TN|Столица почти совпадает с названием страны: Тунис — Тунис.|Tunis ≈ Tunisia.
+UG|Кампала — «холм импал». На флаге журавль.|Kampala — “hill of the impala”. A crane is on the flag.
+ZM|Лусака. В углу флага летит орёл.|Lusaka. An eagle flies in the corner of the flag.
+ZW|Хараре. На флаге птица Зимбабве.|Harare. The Zimbabwe bird is on the flag.
+AG|Сент-Джонс. На флаге восходит солнце в форме буквы V.|St. John’s. A sun rises inside a V on the flag.
+BS|Нассау — «на сауне», так жарко на Багамах.|Nassau — hot as a sauna in the Bahamas.
+BB|Бриджтаун — «город моста». На флаге трезубец.|Bridgetown — “town of the bridge”. A trident is on the flag.
+BZ|Бельмопан, а не Белиз-Сити!|Belmopan — not Belize City!
+CA|Оттава, а не Торонто! Кленовый лист.|Ottawa — not Toronto! The maple leaf.
+CR|Коста-Рика — «богатый берег», столица — Сан-Хосе.|Costa Rica = “rich coast”; the capital is San José.
+CU|Гавана — гаванские сигары.|Havana — Havana cigars.
+DM|Розо — «розовый». На флаге попугай.|Roseau — “rose”. A parrot is on the flag.
+DO|Санто-Доминго — «Доминго» прямо как в названии страны.|Santo Domingo — “Domingo” matches “Dominican”.
+SV|Столица = «Сан» + название страны: Сан-Сальвадор.|Capital = “San” + country: San Salvador.
+GD|Сент-Джорджес. На флаге мускатный орех.|St. George’s. A nutmeg is on the flag.
+GT|Столица называется так же, как страна.|The capital is Guatemala City — same name.
+HT|Порт-о-Пренс — «порт принца».|Port-au-Prince = “Prince’s port”.
+HN|Тегусигальпа — длинное слово для горного города; по одной из версий значит «серебряные горы».|Tegucigalpa — a long word for a mountain city; one theory says it means “silver hills”.
+JM|Кингстон — «город короля». Жёлтый косой крест на флаге.|Kingston = “King’s town”. A yellow X on the flag.
+MX|Мехико — почти как страна. На флаге орёл со змеёй.|Mexico City. The flag shows an eagle eating a snake.
+NI|Манагуа и Никарагуа оба кончаются на «-агуа».|Managua and Nicaragua both end in “-agua”.
+PA|Столица называется так же, как страна.|Panama City — same name as the country.
+KN|Бастер — «низкая земля» по-французски.|Basseterre means “low land” in French.
+LC|Кастри. На флаге треугольники — два вулкана Питон.|Castries. The triangles on the flag are the two Piton volcanoes.
+VC|Кингстаун — не путай с Кингстоном на Ямайке!|Kingstown — don’t mix it up with Kingston, Jamaica!
+TT|Порт-оф-Спейн — «испанский порт».|Port of Spain.
+US|Вашингтон, а не Нью-Йорк! Назван в честь первого президента.|Washington, D.C. — not New York! Named after the first president.
+AR|Буэнос-Айрес значит «хороший воздух». На флаге «майское солнце».|Buenos Aires means “good air”. The Sun of May is on the flag.
+BO|Сукре звучит как «сахар». А правительство работает в Ла-Пасе.|Sucre sounds like “sugar”. The government sits in La Paz.
+BR|Бразилиа, а не Рио! Столица = страна + «а».|Brasília — not Rio!
+CL|Сантьяго. Флаг похож на флаг Техаса.|Santiago. The flag looks like the Texas flag.
+CO|Богота — «богатая» кофе. Жёлтая полоса флага занимает половину.|Bogotá. The yellow stripe takes up half the flag.
+EC|Кито — почти на экваторе (Эквадор = «экватор»).|Quito — right by the equator (“Ecuador” = equator).
+GY|Джорджтаун — «город Георга». Флаг — «золотой наконечник стрелы».|Georgetown. The flag is the “Golden Arrowhead”.
+PY|Асунсьон. У флага разные стороны.|Asunción. The flag has two different sides.
+PE|Лима — как лайм в севиче.|Lima — like lime in ceviche.
+SR|Парамарибо — «пара Мари» на берегу.|Paramaribo — “a pair of Maries” by the river.
+UY|Монтевидео — «вижу гору».|Montevideo — “I see a mountain”.
+VE|Каракас — как «каракатица» в Карибском море.|Caracas — “cara-cas” by the Caribbean.
+AU|Канберра, а не Сидней! «Кенгуру в Канберре».|Canberra — not Sydney! “Kangaroos in Canberra.”
+FJ|Сува — «сувенир» с Фиджи.|Suva — a souvenir from Fiji.
+KI|Южная Тарава — атолл-столица.|South Tarawa — an atoll capital.
+MH|Маджуро — «мажор» среди атоллов.|Majuro — the “major” atoll.
+FM|Паликир — «палка» в джунглях острова Понпеи.|Palikir — a little town in Pohnpei’s jungle.
+NR|Ярен — «ярко» светит солнце на крошечном Науру.|Yaren — on tiny Nauru.
+NZ|Веллингтон, а не Окленд! Как резиновые сапоги «веллингтоны» в ветреном городе.|Wellington — not Auckland! Think wellington boots in a windy city.
+PW|Нгерулмуд — одна из самых трудных столиц: потренируйся вслух.|Ngerulmud — one of the hardest capitals: practise saying it aloud.
+PG|Порт-Морсби. На флаге райская птица.|Port Moresby. A bird of paradise is on the flag.
+WS|Апиа — «а, пиала» с кокосовым молоком.|Apia — “a pie” on a Pacific island.
+SB|Хониара — «хани» (мёд) на островах.|Honiara — “honey” islands.
+TO|Нукуалофа — «ну-ку, а-лофа», как песенка.|Nukuʻalofa — sing it: noo-koo-a-lo-fa.
+TV|Фунафути — «фу, на футы» над морем: всё очень низко.|Funafuti — “fun-a-footy” on a low atoll.
+VU|Порт-Вила — вилла у порта.|Port Vila — a villa by the port.`.split('\n')){const[k,ru,en]=l.split('|');TIPS[k]={ru,en}}
+const MED={"AF":[0,0,2],"AL":[0,0,2],"DZ":[7,4,9],"AR":[22,27,31],"AM":[2,11,9],"AU":[189,198,232],"AT":[97,131,139],"AZ":[9,16,31],"BS":[8,2,6],"BH":[4,3,1],"BB":[0,0,1],"BY":[21,37,47],"BE":[49,59,69],"BW":[1,2,1],"BR":[41,49,81],"BG":[58,91,90],"BF":[0,0,1],"BI":[1,1,0],"CM":[3,1,2],"CA":[161,196,240],"CV":[0,0,1],"CL":[3,8,4],"CN":[330,262,227],"CO":[5,16,17],"CR":[1,1,2],"HR":[20,21,19],"CU":[86,70,88],"CY":[0,2,0],"CZ":[34,35,42],"DK":[50,82,84],"DJ":[0,0,1],"DM":[1,0,0],"DO":[4,5,6],"EC":[4,4,2],"EG":[9,12,20],"ER":[0,0,1],"EE":[14,12,19],"ET":[24,16,22],"FJ":[2,1,1],"FI":[146,151,189],"FR":[293,329,363],"GA":[0,1,0],"GE":[13,16,19],"DE":[327,326,327],"GH":[0,1,4],"GB":[318,346,361],"GR":[36,46,47],"GD":[1,1,3],"GT":[1,1,1],"GY":[0,0,1],"HT":[0,1,1],"HU":[189,163,188],"IS":[0,2,2],"IN":[10,10,21],"ID":[10,14,16],"IR":[27,29,32],"IQ":[0,0,1],"IE":[15,10,17],"IL":[4,6,10],"IT":[281,250,298],"CI":[1,1,3],"JM":[27,39,28],"JP":[211,198,233],"JO":[1,2,1],"KZ":[17,28,42],"KE":[39,45,40],"KP":[16,19,28],"KR":[145,134,130],"KW":[0,0,3],"KG":[0,5,8],"LV":[5,15,13],"LB":[0,2,2],"LI":[2,2,6],"LT":[6,9,15],"LU":[1,3,0],"MY":[0,8,7],"MU":[0,0,1],"MX":[13,27,37],"MD":[0,3,7],"MN":[2,12,17],"ME":[0,1,0],"MA":[8,5,13],"MZ":[1,0,1],"NA":[0,5,0],"NL":[174,168,182],"NZ":[65,44,57],"NE":[0,1,1],"NG":[3,11,13],"MK":[0,1,1],"NO":[229,199,188],"PK":[4,3,4],"PA":[1,1,2],"PY":[0,1,0],"PE":[1,3,1],"PH":[3,5,10],"PL":[80,103,152],"PT":[6,11,15],"QA":[2,2,5],"RO":[93,101,124],"RU":[192,163,184],"LC":[1,1,0],"WS":[0,1,0],"SM":[0,1,2],"SA":[0,2,2],"SN":[0,1,0],"RS":[9,8,11],"SG":[1,2,3],"SK":[14,19,10],"SI":[16,19,24],"ZA":[28,36,31],"ES":[55,77,63],"LK":[0,2,0],"SD":[0,1,0],"SR":[1,0,1],"SE":[224,238,247],"CH":[122,138,143],"SY":[1,1,2],"TJ":[1,1,5],"TZ":[0,2,0],"TH":[11,11,19],"TG":[0,0,1],"TO":[0,1,0],"TT":[3,5,11],"TN":[6,4,8],"TR":[41,29,41],"TM":[0,1,0],"UG":[5,5,3],"UA":[41,43,76],"AE":[1,0,1],"US":[1232,1013,892],"UY":[2,2,6],"UZ":[19,8,23],"VE":[3,7,9],"VN":[1,3,1],"ZM":[0,1,2],"ZW":[3,4,1]};
+const TRIVIA=[
+{ru:['Какая река самая длинная в мире?',['Нил','Амазонка','Янцзы','Миссисипи'],'Нил — около 6650 км. Некоторые учёные считают, что Амазонка длиннее: всё зависит от того, где считать её исток.'],
+ en:['What is the longest river in the world?',['The Nile','The Amazon','The Yangtze','The Mississippi'],'The Nile is about 6,650 km long. Some scientists argue the Amazon is longer — it depends on where you measure its source.']},
+{ru:['Какая гора самая высокая в мире?',['Эверест','К2','Канченджанга','Эльбрус'],'Эверест (Джомолунгма) — 8849 м над уровнем моря. Он стоит на границе Непала и Китая.'],
+ en:['What is the highest mountain in the world?',['Mount Everest','K2','Kangchenjunga','Mount Elbrus'],'Everest is 8,849 m above sea level, on the border of Nepal and China.']},
+{ru:['Какой океан самый большой?',['Тихий','Атлантический','Индийский','Северный Ледовитый'],'Тихий океан занимает около трети поверхности Земли — больше, чем вся суша вместе.'],
+ en:['Which ocean is the largest?',['The Pacific','The Atlantic','The Indian','The Arctic'],'The Pacific covers about a third of Earth’s surface — more than all the land combined.']},
+{ru:['Какой океан самый маленький?',['Северный Ледовитый','Индийский','Атлантический','Южный'],'Северный Ледовитый океан — самый маленький и самый мелкий; большую часть года он покрыт льдом.'],
+ en:['Which ocean is the smallest?',['The Arctic','The Indian','The Atlantic','The Southern'],'The Arctic is the smallest and shallowest ocean; most of it is covered by ice for much of the year.']},
+{ru:['Какая жаркая пустыня самая большая?',['Сахара','Гоби','Калахари','Аравийская'],'Сахара — около 9 млн км², почти как США. А самая большая пустыня вообще — холодная Антарктида.'],
+ en:['What is the largest hot desert?',['The Sahara','The Gobi','The Kalahari','The Arabian'],'The Sahara covers about 9 million km², almost the size of the USA. The largest desert of all is cold Antarctica.']},
+{ru:['Какая пустыня самая большая, если считать и холодные?',['Антарктида','Сахара','Арктика','Гоби'],'Пустыня — это место, где выпадает очень мало осадков. В Антарктиде их меньше, чем во многих жарких пустынях.'],
+ en:['Counting cold deserts too, which desert is the largest?',['Antarctica','The Sahara','The Arctic','The Gobi'],'A desert is a place with very little precipitation. Antarctica gets less than many hot deserts.']},
+{ru:['Какая страна самая большая по площади?',['Россия','Канада','Китай','США'],'Площадь России — около 17,1 млн км², это примерно восьмая часть всей суши.'],
+ en:['Which country is the largest by area?',['Russia','Canada','China','United States'],'Russia covers about 17.1 million km² — roughly an eighth of all land on Earth.']},
+{ru:['Какая страна самая маленькая?',['Ватикан','Монако','Науру','Сан-Марино'],'Ватикан — меньше половины квадратного километра. Он целиком находится внутри Рима.'],
+ en:['Which is the smallest country?',['Vatican City','Monaco','Nauru','San Marino'],'Vatican City is less than half a square kilometre and lies entirely inside Rome.']},
+{ru:['В какой стране живёт больше всего людей?',['Индия','Китай','США','Индонезия'],'В 2023 году Индия обогнала Китай — в ней живёт больше 1,4 млрд человек.'],
+ en:['Which country has the largest population?',['India','China','United States','Indonesia'],'In 2023 India overtook China; it has more than 1.4 billion people.']},
+{ru:['Какое озеро самое глубокое?',['Байкал','Танганьика','Каспийское море','Верхнее'],'Глубина Байкала — около 1642 м. В нём примерно пятая часть всей пресной озёрной воды планеты.'],
+ en:['Which lake is the deepest?',['Lake Baikal','Lake Tanganyika','The Caspian Sea','Lake Superior'],'Baikal is about 1,642 m deep and holds roughly a fifth of the world’s fresh lake water.']},
+{ru:['Какое озеро самое большое по площади?',['Каспийское море','Верхнее','Виктория','Байкал'],'Каспийское море на самом деле озеро: оно не соединено с океаном. Его вода солоноватая.'],
+ en:['Which lake is the largest by area?',['The Caspian Sea','Lake Superior','Lake Victoria','Lake Baikal'],'The Caspian Sea is really a lake: it has no link to the ocean. Its water is slightly salty.']},
+{ru:['Какая река самая длинная в Европе?',['Волга','Дунай','Днепр','Рейн'],'Волга — около 3530 км. Она впадает в Каспийское море.'],
+ en:['What is the longest river in Europe?',['The Volga','The Danube','The Dnieper','The Rhine'],'The Volga is about 3,530 km long and flows into the Caspian Sea.']},
+{ru:['Какая река самая длинная в Азии?',['Янцзы','Хуанхэ','Меконг','Обь'],'Янцзы — около 6300 км, она целиком течёт по Китаю.'],
+ en:['What is the longest river in Asia?',['The Yangtze','The Yellow River','The Mekong','The Ob'],'The Yangtze is about 6,300 km long and flows entirely through China.']},
+{ru:['Какая река протекает через больше всего стран?',['Дунай','Нил','Рейн','Амазонка'],'Дунай течёт через 10 стран — от Германии до Румынии и Украины — и четыре столицы.'],
+ en:['Which river flows through the most countries?',['The Danube','The Nile','The Rhine','The Amazon'],'The Danube flows through 10 countries — from Germany to Romania and Ukraine — and four capitals.']},
+{ru:['Какой водопад самый высокий?',['Анхель','Ниагарский','Виктория','Игуасу'],'Анхель в Венесуэле — 979 м, вода падает почти километр.'],
+ en:['Which waterfall is the highest?',['Angel Falls','Niagara Falls','Victoria Falls','Iguazu Falls'],'Angel Falls in Venezuela is 979 m — the water drops almost a kilometre.']},
+{ru:['Где самое глубокое место океана?',['Марианская впадина','Пуэрто-Риканский жёлоб','Яванский жёлоб','Жёлоб Тонга'],'Бездна Челленджера в Марианской впадине — почти 11 км. Эверест там скрылся бы целиком.'],
+ en:['Where is the deepest point of the ocean?',['The Mariana Trench','The Puerto Rico Trench','The Java Trench','The Tonga Trench'],'Challenger Deep in the Mariana Trench is almost 11 km deep — Everest would disappear inside it.']},
+{ru:['Какой остров самый большой?',['Гренландия','Новая Гвинея','Калимантан','Мадагаскар'],'Гренландия — самый большой остров. Австралию считают материком, а не островом.'],
+ en:['Which is the largest island?',['Greenland','New Guinea','Borneo','Madagascar'],'Greenland is the largest island. Australia counts as a continent, not an island.']},
+{ru:['Какая пустыня самая сухая (не считая полярных)?',['Атакама','Сахара','Намиб','Гоби'],'В некоторых местах пустыни Атакама в Чили дождей не было десятилетиями.'],
+ en:['Which is the driest non-polar desert?',['The Atacama','The Sahara','The Namib','The Gobi'],'Some parts of Chile’s Atacama Desert have gone decades without rain.']},
+{ru:['Какой материк самый большой?',['Евразия','Африка','Северная Америка','Антарктида'],'Евразия — Европа и Азия вместе — это больше трети всей суши.'],
+ en:['Which continent is the largest?',['Asia','Africa','North America','Antarctica'],'Asia is the largest continent by area and by population.']},
+{ru:['Какой материк самый маленький?',['Австралия','Антарктида','Южная Америка','Африка'],'Австралия — самый маленький материк и одновременно целая страна.'],
+ en:['Which continent is the smallest?',['Australia','Europe','Antarctica','South America'],'Australia is the smallest continent — and a whole country at the same time.']},
+{ru:['Какой горный хребет самый длинный на суше?',['Анды','Скалистые горы','Гималаи','Уральские горы'],'Анды тянутся вдоль Южной Америки примерно на 7000 км.'],
+ en:['What is the longest mountain range on land?',['The Andes','The Rocky Mountains','The Himalayas','The Ural Mountains'],'The Andes run along South America for about 7,000 km.']},
+{ru:['Какая гора самая высокая в Африке?',['Килиманджаро','Кения','Рувензори','Тубкаль'],'Килиманджаро в Танзании — 5895 м. На её вершине лежит снег, хотя она недалеко от экватора.'],
+ en:['What is the highest mountain in Africa?',['Kilimanjaro','Mount Kenya','Rwenzori','Toubkal'],'Kilimanjaro in Tanzania is 5,895 m; there is snow on top even though it is near the equator.']},
+{ru:['Какая гора самая высокая в Европе?',['Эльбрус','Монблан','Маттерхорн','Олимп'],'Эльбрус на Кавказе — 5642 м. Если не считать Кавказ, высшая точка Европы — Монблан (4806 м).'],
+ en:['What is the highest mountain in Europe?',['Mount Elbrus','Mont Blanc','The Matterhorn','Mount Olympus'],'Elbrus in the Caucasus is 5,642 m. If the Caucasus is not counted, Europe’s highest peak is Mont Blanc (4,806 m).']},
+{ru:['Какая гора самая высокая в Южной Америке?',['Аконкагуа','Чимборасо','Уаскаран','Охос-дель-Саладо'],'Аконкагуа в Аргентине — 6961 м, это самая высокая гора за пределами Азии.'],
+ en:['What is the highest mountain in South America?',['Aconcagua','Chimborazo','Huascarán','Ojos del Salado'],'Aconcagua in Argentina is 6,961 m — the highest mountain outside Asia.']},
+{ru:['Какая гора самая высокая в Северной Америке?',['Денали','Логан','Орисаба','Уитни'],'Денали на Аляске — 6190 м.'],
+ en:['What is the highest mountain in North America?',['Denali','Mount Logan','Pico de Orizaba','Mount Whitney'],'Denali in Alaska is 6,190 m high.']},
+{ru:['Где самое низкое место на суше?',['Берег Мёртвого моря','Долина Смерти','Озеро Ассаль','Прикаспийская низменность'],'Берег Мёртвого моря лежит примерно на 430 м ниже уровня моря и каждый год опускается ещё ниже.'],
+ en:['Where is the lowest point on land?',['The Dead Sea shore','Death Valley','Lake Assal','The Caspian Depression'],'The Dead Sea shore is about 430 m below sea level, and it drops further every year.']},
+{ru:['Какой тропический лес самый большой?',['Амазонский','Леса Конго','Леса Калимантана','Дейнтри'],'Амазонский лес раскинулся на территории девяти стран, больше всего его в Бразилии.'],
+ en:['Which is the largest rainforest?',['The Amazon','The Congo rainforest','The Borneo rainforest','The Daintree'],'The Amazon rainforest spreads across nine countries, most of it in Brazil.']},
+{ru:['У какой страны больше всего часовых поясов (с заморскими территориями)?',['Франция','Россия','США','Великобритания'],'Благодаря заморским территориям у Франции 12 часовых поясов. У России — 11.'],
+ en:['Which country has the most time zones (counting overseas territories)?',['France','Russia','United States','United Kingdom'],'Thanks to its overseas territories, France has 12 time zones. Russia has 11.']},
+{ru:['В какой стране больше всего озёр?',['Канада','Финляндия','Россия','США'],'В Канаде больше озёр, чем во всех остальных странах мира вместе.'],
+ en:['Which country has the most lakes?',['Canada','Finland','Russia','United States'],'Canada has more lakes than the rest of the world combined.']},
+{ru:['Какая страна самая большая в Африке?',['Алжир','ДР Конго','Судан','Ливия'],'Алжир стал самой большой страной Африки в 2011 году, когда от Судана отделился Южный Судан.'],
+ en:['Which is the largest country in Africa?',['Algeria','DR Congo','Sudan','Libya'],'Algeria became Africa’s largest country in 2011, when South Sudan split from Sudan.']},
+{ru:['Какая страна самая большая в Южной Америке?',['Бразилия','Аргентина','Перу','Колумбия'],'Бразилия занимает почти половину Южной Америки.'],
+ en:['Which is the largest country in South America?',['Brazil','Argentina','Peru','Colombia'],'Brazil covers almost half of South America.']},
+{ru:['У какой страны самая длинная береговая линия?',['Канада','Россия','Индонезия','Австралия'],'У Канады больше 200 тысяч км побережья — из-за тысяч островов на севере.'],
+ en:['Which country has the longest coastline?',['Canada','Russia','Indonesia','Australia'],'Canada has more than 200,000 km of coastline because of thousands of Arctic islands.']},
+{ru:['Какая столица самая высокогорная (где работает правительство)?',['Ла-Пас','Кито','Богота','Тхимпху'],'Ла-Пас в Боливии стоит на высоте около 3600 м. Официальная столица Боливии — Сукре, а среди официальных столиц выше всех Кито.'],
+ en:['Which is the highest capital city (seat of government)?',['La Paz','Quito','Bogotá','Thimphu'],'La Paz in Bolivia sits at about 3,600 m. Bolivia’s official capital is Sucre; among official capitals, Quito is the highest.']},
+{ru:['Где самое холодное постоянно населённое место?',['Оймякон','Норильск','Якутск','Уткиагвик'],'В Оймяконе в Якутии зимой бывает ниже −60 °C; рекорд — около −68 °C.'],
+ en:['What is the coldest permanently inhabited place?',['Oymyakon','Norilsk','Yakutsk','Utqiagvik'],'In Oymyakon, Yakutia, winter can drop below −60 °C; the record is about −68 °C.']},
+{ru:['Где измерили самую высокую температуру воздуха?',['Долина Смерти, США','Эль-Азизия, Ливия','Пустыня Лут, Иран','Кувейт'],'В Долине Смерти в 1913 году было 56,7 °C. Ливийский рекорд 1922 года признали ошибочным.'],
+ en:['Where was the highest air temperature recorded?',['Death Valley, USA','El Azizia, Libya','The Lut Desert, Iran','Kuwait'],'Death Valley reached 56.7 °C in 1913. Libya’s 1922 record was later ruled an error.']},
+{ru:['Какой коралловый риф самый большой?',['Большой Барьерный риф','Белизский риф','Рифы Красного моря','Рифы Мальдив'],'Большой Барьерный риф у берегов Австралии тянется больше чем на 2000 км.'],
+ en:['Which is the largest coral reef?',['The Great Barrier Reef','The Belize Barrier Reef','The Red Sea reefs','The Maldives reefs'],'The Great Barrier Reef off Australia stretches for more than 2,000 km.']},
+{ru:['Какой пролив разделяет Азию и Северную Америку?',['Берингов','Гибралтарский','Босфор','Магелланов'],'Берингов пролив в самом узком месте — около 82 км.'],
+ en:['Which strait separates Asia and North America?',['The Bering Strait','The Strait of Gibraltar','The Bosphorus','The Strait of Magellan'],'At its narrowest, the Bering Strait is about 82 km wide.']},
+{ru:['Какой пролив разделяет Европу и Африку?',['Гибралтарский','Босфор','Дарданеллы','Мессинский'],'Ширина Гибралтарского пролива — всего около 14 км.'],
+ en:['Which strait separates Europe and Africa?',['The Strait of Gibraltar','The Bosphorus','The Dardanelles','The Strait of Messina'],'The Strait of Gibraltar is only about 14 km wide.']},
+{ru:['Какой залив самый большой?',['Бенгальский','Гудзонов','Мексиканский','Бискайский'],'Бенгальский залив омывает Индию, Бангладеш, Мьянму и Шри-Ланку.'],
+ en:['Which bay is the largest?',['The Bay of Bengal','Hudson Bay','The Gulf of Mexico','The Bay of Biscay'],'The Bay of Bengal borders India, Bangladesh, Myanmar and Sri Lanka.']},
+{ru:['Какой действующий вулкан самый большой?',['Мауна-Лоа','Этна','Килиманджаро','Везувий'],'Мауна-Лоа на Гавайях — самый большой действующий вулкан на Земле по объёму.'],
+ en:['Which is the largest active volcano?',['Mauna Loa','Mount Etna','Kilimanjaro','Mount Vesuvius'],'Mauna Loa in Hawaii is the largest active volcano on Earth by volume.']},
+{ru:['На каком материке нет постоянного населения?',['Антарктида','Австралия','Африка','Южная Америка'],'В Антарктиде живут только учёные на полярных станциях — по очереди.'],
+ en:['Which continent has no permanent population?',['Antarctica','Australia','Africa','South America'],'Only scientists live in Antarctica, at research stations, in rotating shifts.']},
+{ru:['Какая линия делит Землю на Северное и Южное полушария?',['Экватор','Нулевой меридиан','Тропик Рака','Линия перемены дат'],'Длина экватора — около 40 075 км.'],
+ en:['Which line divides Earth into the Northern and Southern hemispheres?',['The equator','The prime meridian','The Tropic of Cancer','The International Date Line'],'The equator is about 40,075 km long.']},
+{ru:['Через какой город проходит нулевой меридиан?',['Лондон','Париж','Мадрид','Аккра'],'Нулевой меридиан проходит через Гринвичскую обсерваторию в Лондоне.'],
+ en:['Which city does the prime meridian pass through?',['London','Paris','Madrid','Accra'],'The prime meridian runs through the Royal Observatory in Greenwich, London.']},
+{ru:['Сколько материков обычно выделяют в России?',['6','5','7','8'],'В России обычно говорят о шести материках: Евразия, Африка, Северная Америка, Южная Америка, Австралия и Антарктида. В англоязычных странах считают семь частей света.'],
+ en:['How many continents are usually counted in English-speaking countries?',['7','5','6','8'],'Seven: Africa, Antarctica, Asia, Australia, Europe, North America and South America. In Russia six continents are usually counted.']},
+{ru:['Какое море самое солёное?',['Мёртвое','Красное','Средиземное','Балтийское'],'Мёртвое море на самом деле озеро; оно примерно в 10 раз солонее океана.'],
+ en:['Which “sea” is the saltiest?',['The Dead Sea','The Red Sea','The Mediterranean','The Baltic Sea'],'The Dead Sea is really a lake; it is about 10 times saltier than the ocean.']}
+];
+
+let REG=T.reg;
+function applyData(){for(const c of C)Object.assign(c,LANG==='en'?c.en:c.ru);C.sort((a,b)=>a.name.localeCompare(b.name,LANG))}
+applyData();
+const BY=Object.fromEntries(C.map(c=>[c.code,c]));
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- saved progress ---------- */
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let known=new Set(store.get('atlas.known',[]));
+let stat=store.get('atlas.stat',{});
+const saveKnown=()=>store.set('atlas.known',[...known]);
+function record(code,ok){const s=stat[code]||{r:0,w:0,last:1};ok?s.r++:s.w++;s.last=ok?1:0;stat[code]=s;store.set('atlas.stat',stat)}
+function updProg(){$('#prog').textContent=T.prog(known.size)}
+
+/* ---------- flags ---------- */
+let FL=null;const flagCache={};
+function flagSrc(code){
+  if(!FL||!FL[code])return '';
+  if(String(FL[code]).startsWith('data:'))return FL[code];
+  return flagCache[code]||(flagCache[code]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(FL[code]));
+}
+function flagImg(code,cls='flag',alt=''){const s=flagSrc(code);return s?`<img class="${cls}" src="${s}" alt="${esc(alt)}" loading="lazy">`:`<div class="${cls}" role="img" aria-label="${esc(alt)}" style="display:grid;place-items:center;color:var(--mute);font-weight:700">${code}</div>`}
+async function loadFlags(){
+  try{const r=await fetch('flags.json');if(r.ok){const j=await r.json();if(j&&j.RU){FL=j;return true}}}catch(e){}
+  for(const v of ['1.5.13','1']){
+    try{const m=await import(`https://cdn.jsdelivr.net/npm/country-flag-icons@${v}/string/3x2/+esm`);if(m&&m.RU){FL=m;return true}}catch(e){}
+  }
+  return false;
+}
+
+/* ---------- world map (Natural Earth 1:50m, d3) ---------- */
+let MAP=null;
+const REGBOX={eu:[[-11,35],[42,70]],as:[[25,-10],[150,55]],af:[[-20,-36],[55,38]],na:[[-170,7],[-52,72]],sa:[[-82,-56],[-34,13]],oc:[[110,-48],[180,12]]};
+async function loadMap(){
+  if(!window.d3)return null;
+  let rows;try{const r=await fetch('world.json');if(!r.ok)return null;rows=await r.json()}catch(e){return null}
+  rows=rows.filter(r=>r[0]!=='AQ');
+  const W=960,H=500;
+  const pr=d3.geoNaturalEarth1().fitExtent([[6,6],[W-6,H-6]],{type:'FeatureCollection',features:rows.map(r=>({type:'Feature',geometry:r[2]}))});
+  const path=d3.geoPath(pr);if(path.digits)path.digits(1);
+  const feats=[],paths={},names={},parts={};
+  for(const[code,name,g]of rows){
+    feats.push({code,d:path(g)});paths[code]=true;names[code]=names[code]||name;
+    const polys=g.type==='MultiPolygon'?g.coordinates:[g.coordinates];
+    for(const p of polys){const f={type:'Polygon',coordinates:p};(parts[code]=parts[code]||[]).push({a:path.area(f),b:path.bounds(f),c:path.centroid(f)})}
+  }
+  const box={},small={};
+  for(const code in parts){
+    const ps=parts[code].sort((x,y)=>y.a-x.a),big=ps[0];
+    let[[x0,y0],[x1,y1]]=big.b;
+    for(const p of ps.slice(1)){if(p.a<big.a*.08&&big.a>4)continue;if(Math.hypot(p.c[0]-big.c[0],p.c[1]-big.c[1])>W*.12)continue;x0=Math.min(x0,p.b[0][0]);y0=Math.min(y0,p.b[0][1]);x1=Math.max(x1,p.b[1][0]);y1=Math.max(y1,p.b[1][1])}
+    box[code]=[[x0,y0],[x1,y1]];
+    const tot=ps.reduce((s,p)=>s+p.a,0);
+    if(BY[code]&&(tot<6||Math.max(x1-x0,y1-y0)<3))small[code]=pr(d3.geoCentroid(rows.find(r=>r[0]===code)[2]))||big.c;
+  }
+  const rbox={};
+  for(const k in REGBOX){const[[a,b],[c,d]]=REGBOX[k];let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){const p=pr([a+(c-a)*i/10,b+(d-b)*j/10]);if(!p)continue;X0=Math.min(X0,p[0]);Y0=Math.min(Y0,p[1]);X1=Math.max(X1,p[0]);Y1=Math.max(Y1,p[1])}rbox[k]=[[X0,Y0],[X1,Y1]]}
+  return{W,H,feats,paths,names,box,small,rbox};
+}
+class MapView{
+  constructor(el,onPick){
+    this.el=el;this.onPick=onPick;
+    el.innerHTML=`<span class="maptip" hidden></span><div class="zoom"><button aria-label="${T.zin}">+</button><button aria-label="${T.zout}">−</button><button aria-label="${T.zall}" style="font-size:15px">⤢</button></div><svg xmlns="http://www.w3.org/2000/svg"><g class="z"><g class="b"><g class="land"></g><g class="mks"></g></g></g></svg>`;
+    this.svg=el.querySelector('svg');this.zg=el.querySelector('.z');this.bg=el.querySelector('.b');this.tip=el.querySelector('.maptip');
+    this.land=el.querySelector('.land');this.mks=el.querySelector('.mks');
+    this.land.innerHTML=MAP.feats.map(f=>`<path d="${f.d}" data-c="${f.code}"${BY[f.code]?' class="c"':''}></path>`).join('');
+    this.mks.innerHTML=Object.entries(MAP.small).map(([k,p])=>`<g class="mk" data-c="${k}" data-x="${p[0]}" data-y="${p[1]}"><circle class="hit" r="12"></circle><circle class="dot" r="5"></circle></g>`).join('');
+    this.k=1;this.s0=1;
+    this.zoom=d3.zoom().scaleExtent([1,80]).on('zoom',e=>{this.k=e.transform.k;this.zg.setAttribute('transform',e.transform.toString());this.sizeMarks()});
+    d3.select(this.svg).call(this.zoom).on('dblclick.zoom',null);
+    const[zi,zo,zf]=el.querySelectorAll('.zoom button');
+    zi.onclick=()=>d3.select(this.svg).transition().duration(350).call(this.zoom.scaleBy,2);
+    zo.onclick=()=>d3.select(this.svg).transition().duration(350).call(this.zoom.scaleBy,.5);
+    zf.onclick=()=>this.home();
+    this.svg.addEventListener('click',e=>{const t=e.target.closest('[data-c]');if(t&&this.onPick)this.onPick(t.dataset.c)});
+    this.ro=new ResizeObserver(()=>this.layout());this.ro.observe(el);this.layout();
+  }
+  layout(){
+    const cw=this.el.clientWidth,ch=this.el.clientHeight;if(!cw||!ch)return;
+    this.cw=cw;this.ch=ch;this.svg.setAttribute('viewBox',`0 0 ${cw} ${ch}`);
+    this.s0=Math.min(cw/MAP.W,ch/MAP.H);this.ox=(cw-MAP.W*this.s0)/2;this.oy=(ch-MAP.H*this.s0)/2;
+    this.bg.setAttribute('transform',`translate(${this.ox},${this.oy}) scale(${this.s0})`);
+    this.zoom.extent([[0,0],[cw,ch]]).translateExtent([[this.ox-cw*.3,this.oy-ch*.3],[this.ox+MAP.W*this.s0+cw*.3,this.oy+MAP.H*this.s0+ch*.3]]);
+    this.sizeMarks();
+    if(this.pending){const p=this.pending;this.pending=null;this.fit(p[0],p[1])}
+  }
+  sizeMarks(){const s=1/(this.k*this.s0);for(const m of this.mks.children)m.setAttribute('transform',`translate(${m.dataset.x},${m.dataset.y}) scale(${s})`)}
+  home(){d3.select(this.svg).transition().duration(reduce?0:600).call(this.zoom.transform,d3.zoomIdentity)}
+  fit(b,minSize,pad=.8){
+    if(!this.cw){this.pending=[b,minSize];return}
+    let[[x0,y0],[x1,y1]]=b;const cx=(x0+x1)/2,cy=(y0+y1)/2;
+    const dx=Math.max(x1-x0,minSize)*this.s0,dy=Math.max(y1-y0,minSize)*this.s0;
+    const k=Math.min(80,Math.max(1,pad/Math.max(dx/this.cw,dy/this.ch)));
+    const px=this.ox+cx*this.s0,py=this.oy+cy*this.s0;
+    d3.select(this.svg).interrupt().transition().duration(reduce?0:750).call(this.zoom.transform,d3.zoomIdentity.translate(this.cw/2-k*px,this.ch/2-k*py).scale(k));
+  }
+  mark(code,cls){this.el.querySelectorAll(`[data-c="${code}"]`).forEach(n=>{n.classList.add(cls);n.parentNode.appendChild(n)})}
+  clear(){this.el.querySelectorAll('.hl,.ok,.bad').forEach(n=>n.classList.remove('hl','ok','bad'));this.tip.hidden=true}
+  show(code,cls='hl'){
+    this.mark(code,cls);
+    const b=MAP.box[code];if(b)this.fit(b,MAP.small[code]?18:30);
+    if(MAP.small[code]){this.tip.textContent=T.small;this.tip.hidden=false}
+    return!!b;
+  }
+  fitRegion(reg){if(!reg||!MAP.rbox[reg]){if(this.cw)this.home();return}this.fit(MAP.rbox[reg],0,1)}
+}
+let lmap=null,qmap=null;
+
+/* ---------- learn ---------- */
+let lreg='',lq='',cur=C.findIndex(c=>c.code==='KZ');
+const list=()=>C.filter(c=>(!lreg||c.reg===lreg)&&(!lq||(c.name+' '+c.cap).toLowerCase().includes(lq)));
+function chips(el,items,val,on){el.innerHTML=items.map(([v,t])=>`<button class="chip${v===val?' on':''}" data-v="${v}">${t}</button>`).join('');el.onclick=e=>{const b=e.target.closest('.chip');if(!b)return;el.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));on(b.dataset.v)}}
+function medalsHTML(code){
+  if(code==='VA')return `<div class="med"><b>${T.medals}</b><span class="muted">${T.noNoc}</span></div>`;
+  const m=MED[code];
+  if(!m)return `<div class="med"><b>${T.medals}</b><span class="muted">${T.noMed}</span></div>`;
+  const note=['RU','DE','CZ','SK','RS'].includes(code)?`<small>${T.medNote}</small>`:'';
+  return `<div class="med"><b>${T.medals}</b><div class="mrow"><span class="m" title="${T.gold}"><i class="g"></i>${m[0]}</span><span class="m" title="${T.silver}"><i class="s"></i>${m[1]}</span><span class="m" title="${T.bronze}"><i class="b"></i>${m[2]}</span><span class="muted">${T.total(m[0]+m[1]+m[2])}</span></div>${note}<small>${T.medSrc}</small></div>`;
+}
+function bookHTML(code){const b=BOOKS[code];return `<div class="med"><b>${T.book}</b>${b?`<span class="bk"><i>${esc(b[LANG][0])}</i> — ${esc(b[LANG][1])}, ${esc(b[LANG][2])}</span>`:`<span class="muted">${T.noBook}</span>`}</div>`}
+function renderCard(){
+  const c=C[cur];
+  $('#card').innerHTML=`${flagImg(c.code,'flag',T.flag+c.name)}
+  <div><div class="muted">${REG[c.reg]}</div><h2>${esc(c.name)}</h2></div>
+  <dl><dt>${T.capital}</dt><dd>${esc(c.cap)}</dd><dt>${T.language}</dt><dd>${esc(c.lang)}</dd></dl>
+  ${medalsHTML(c.code)}
+  ${bookHTML(c.code)}
+  <p class="fact"><b>${T.fact}</b>${esc(c.fact)}</p>
+  <div class="row"><button class="btn" id="prev" aria-label="${T.prev}">←</button><button class="btn" id="rnd">${T.rnd}</button><button class="btn" id="next" aria-label="${T.next}">→</button>
+  <button class="btn${known.has(c.code)?' done':''}" id="know">${known.has(c.code)?'✓ '+T.know:T.know}</button></div>`;
+  const L=list(),step=d=>{const arr=L.length?L:C;let i=arr.indexOf(C[cur]);i=i<0?0:(i+d+arr.length)%arr.length;go(C.indexOf(arr[i]))};
+  $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+  $('#rnd').onclick=()=>{const arr=L.length?L:C;go(C.indexOf(arr[Math.random()*arr.length|0]))};
+  $('#know').onclick=()=>{known.has(c.code)?known.delete(c.code):known.add(c.code);saveKnown();updProg();renderCard();renderGrid()};
+  if(lmap){lmap.clear();lmap.show(c.code)}
+}
+function renderGrid(){
+  const L=list();
+  $('#grid').innerHTML=L.length?L.map(c=>`<button class="tile${known.has(c.code)?' known':''}${C[cur]===c?' cur':''}" data-c="${c.code}">${flagImg(c.code,'flag','')}<span>${esc(c.name)}</span></button>`).join(''):`<p class="muted">${T.none}</p>`;
+}
+function go(i){cur=i;renderCard();renderGrid();if(innerWidth<800)$('#lmap').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})}
+$('#grid').onclick=e=>{const t=e.target.closest('.tile');if(t)go(C.indexOf(BY[t.dataset.c]))};
+function learnChips(){chips($('#lreg'),[['',T.world],...Object.entries(REG)],lreg,v=>{lreg=v;renderGrid();if(lmap)lmap.fitRegion(v)})}
+learnChips();
+$('#q').oninput=e=>{lq=e.target.value.trim().toLowerCase();renderGrid()};
+
+/* ---------- quiz ---------- */
+let qt='mix',qr='',qn='10',qp='all',Q=null;
+function setupQuiz(){
+  const types=Object.entries(T.types).filter(([k])=>k!=='map'||MAP);
+  chips($('#qtype'),types,qt,v=>qt=v);
+  chips($('#qreg'),[['',T.world],...Object.entries(REG)],qr,v=>qr=v);
+  chips($('#qnum'),[['10','10'],['20','20'],['40','40'],['all',T.all]],qn,v=>qn=v);
+  chips($('#qpool'),[['all',T.pAll],['known',T.pKnown],['err',T.pErr]],qp,v=>qp=v);
+  const tot=Object.values(stat).reduce((a,s)=>a+s.r,0),errs=Object.values(stat).filter(s=>s.last===0).length;
+  $('#qstat').textContent=tot?T.stat(tot,errs):T.stat0;
+}
+function startQuiz(onlyCodes){
+  let pool=onlyCodes?onlyCodes.map(k=>BY[k]):C.filter(c=>!qr||c.reg===qr);
+  if(!onlyCodes&&qp==='known')pool=pool.filter(c=>known.has(c.code));
+  if(!onlyCodes&&qp==='err')pool=pool.filter(c=>stat[c.code]&&stat[c.code].last===0);
+  if(qt==='map')pool=pool.filter(c=>MAP.paths[c.code]);
+  if(!pool.length){$('#qstat').textContent=qp==='known'?T.noKnown:T.noErr;return}
+  pool=shuffle(pool);if(qn!=='all')pool=pool.slice(0,+qn);
+  Q={items:pool,i:0,score:0,miss:[]};
+  $('#qsetup').hidden=true;$('#qres').hidden=true;$('#qplay').hidden=false;
+  ask();
+}
+function opts(c,field,n=4){
+  const same=shuffle(C.filter(x=>x!==c&&x.reg===c.reg)),rest=shuffle(C.filter(x=>x!==c&&x.reg!==c.reg));
+  const out=[c],seen=new Set([c[field]]);
+  for(const x of [...same,...rest]){if(out.length>=n)break;if(!seen.has(x[field])){seen.add(x[field]);out.push(x)}}
+  return shuffle(out);
+}
+function ask(){
+  const c=Q.items[Q.i];let t=qt;
+  if(t==='mix'){const ks=['f2c','c2f','c2cap','cap2c','c2lang'];if(MAP&&MAP.paths[c.code])ks.push('map','map');t=ks[Math.random()*ks.length|0]}
+  Q.t=t;Q.done=false;
+  $('#qcount').textContent=T.count(Q.i+1,Q.items.length,Q.score);
+  $('#qbar').style.width=(Q.i/Q.items.length*100)+'%';
+  $('#qfb').innerHTML='';
+  const B=$('#qbody'),mw=$('#qmapw');
+  if(qmap)qmap.clear();
+  if(t==='map'){
+    B.innerHTML=`<div class="q">${T.where(esc(c.name))}</div><p class="muted">${T.tapHint}</p><div class="row"><button class="btn" id="give">${T.give}</button></div>`;
+    mw.hidden=false;$('#qmap').classList.add('pickable');ensureQmap();qmap.fitRegion(qr||c.reg);
+    $('#give').onclick=()=>answerMap(null);
+    return;
+  }
+  mw.hidden=true;$('#qmap').classList.remove('pickable');
+  let head='',field='name',label=x=>esc(x.name),flags=false;
+  if(t==='f2c'){head=`<div class="q">${T.whose}</div>${flagImg(c.code,'flag qflag',T.flag)}`}
+  if(t==='c2f'){head=`<div class="q">${T.qc2f(esc(c.name))}</div>`;flags=true}
+  if(t==='c2cap'){head=`<div class="q">${T.qc2cap(esc(c.name))}</div>`;field='cap';label=x=>esc(x.cap)}
+  if(t==='cap2c'){head=`<div class="q">${T.qcap2c(esc(c.cap))}</div>`}
+  if(t==='c2lang'){head=`<div class="q">${T.qc2lang(esc(c.name))}</div>`;field='lang';label=x=>esc(x.lang)}
+  const os=opts(c,field);
+  B.innerHTML=head+`<div class="opts">${os.map(x=>`<button class="opt${flags?' f':''}" data-c="${x.code}">${flags?flagImg(x.code,'flag',T.flagOpt):label(x)}</button>`).join('')}</div>`;
+  B.querySelector('.opts').onclick=e=>{const b=e.target.closest('.opt');if(!b||Q.done)return;answer(b.dataset.c===c.code,b)};
+}
+function ensureQmap(){if(!qmap&&MAP)qmap=new MapView($('#qmap'),code=>{if(Q&&Q.t==='map'&&!Q.done)answerMap(code)})}
+function answer(ok,btn){
+  const c=Q.items[Q.i];Q.done=true;
+  $('#qbody').querySelectorAll('.opt').forEach(b=>{if(b.dataset.c===c.code)b.classList.add('ok');else if(b===btn)b.classList.add('bad')});
+  finish(ok);
+}
+function answerMap(code){
+  const c=Q.items[Q.i];Q.done=true;const ok=code===c.code;
+  qmap.clear();if(code&&!ok)qmap.mark(code,'bad');qmap.show(c.code,'ok');
+  finish(ok,code&&!ok?T.tapped(BY[code]?BY[code].name:(MAP.names[code]||T.other)):'');
+}
+function finish(ok,extra=''){
+  const c=Q.items[Q.i];record(c.code,ok);if(ok)Q.score++;else Q.miss.push(c.code);
+  if(Q.t!=='map'&&MAP){$('#qmapw').hidden=false;ensureQmap();qmap.clear();qmap.show(c.code)}
+  $('#qfb').innerHTML=`<div class="fb"><strong style="color:var(${ok?'--ok':'--bad'})">${ok?T.right:T.wrong}</strong> ${esc(extra)}
+  <div style="display:flex;gap:12px;align-items:center;margin-top:8px">${flagImg(c.code,'flag','').replace('class="flag"','class="flag" style="width:72px;flex:none"')}<div><b>${esc(c.name)}</b> — ${T.capOf(esc(c.cap))}<br><span class="muted">${T.langL}${esc(c.lang)}</span></div></div>
+  <p style="margin:10px 0 0">${esc(c.fact)}</p></div><div class="row" style="margin-top:12px"><button class="btn main" id="nx">${Q.i+1<Q.items.length?T.nx:T.seeRes}</button></div>`;
+  $('#qcount').textContent=T.count(Q.i+1,Q.items.length,Q.score);
+  const nx=$('#nx');nx.onclick=()=>{Q.i++;Q.i<Q.items.length?ask():results()};nx.focus({preventScroll:true});
+}
+function results(){
+  $('#qplay').hidden=true;const R=$('#qres');R.hidden=false;
+  const n=Q.i,p=n?Math.round(Q.score/n*100):0;
+  const msg=T.msg[p===100?0:p>=80?1:p>=50?2:3];
+  R.innerHTML=`<div class="big">${Q.score} / ${n}</div><h2 style="margin-top:8px">${msg}</h2>
+  ${Q.miss.length?`<h3>${T.missH}</h3><div class="miss">${Q.miss.map(k=>{const c=BY[k];return`<button data-c="${k}">${flagImg(k,'flag','')}<span><b>${esc(c.name)}</b><small>${esc(c.cap)}</small></span></button>`}).join('')}</div>`:''}
+  <div class="row" style="margin-top:18px">${Q.miss.length?`<button class="btn main" id="rep">${T.rep}</button>`:''}<button class="btn${Q.miss.length?'':' main'}" id="again">${T.again}</button></div>`;
+  const miss=Q.miss.slice();
+  if($('#rep'))$('#rep').onclick=()=>startQuiz(miss);
+  $('#again').onclick=()=>{R.hidden=true;$('#qsetup').hidden=false;setupQuiz()};
+  R.querySelector('.miss')?.addEventListener('click',e=>{const b=e.target.closest('button');if(b){cur=C.indexOf(BY[b.dataset.c]);location.hash='learn'}});
+}
+$('#qstart').onclick=()=>startQuiz();
+$('#qstop').onclick=()=>{Q.i>0||Q.done?(Q.done&&Q.i++,results()):($('#qplay').hidden=true,$('#qsetup').hidden=false,setupQuiz())};
+
+/* ---------- lessons ---------- */
+let lm=store.get('atlas.lm','lessons'),lr=store.get('atlas.lr','eu'),LS=store.get('atlas.lessons',{}),LN=null,smap=null;
+function lmode(m){
+  lm=m;store.set('atlas.lm',m);
+  document.querySelectorAll('#lmode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('#lessons').hidden=m!=='lessons';$('#lall').hidden=m!=='all';
+  if(m==='lessons')renderLessons();else{renderCard();renderGrid()}
+}
+$('#lmode').onclick=e=>{const b=e.target.closest('button');if(b)lmode(b.dataset.m)};
+function nextLesson(r){const ls=LESSONS[r];for(let i=0;i<ls.length;i++){if(!(LS[r+i]>=80))return i}return -1}
+function renderLessons(){
+  if(LN){$('#lhome').hidden=true;$('#lesson').hidden=false;renderLesson();return}
+  $('#lhome').hidden=false;$('#lesson').hidden=true;
+  const nx=nextLesson(lr);
+  $('#lhome').innerHTML=`<p class="muted" style="margin:0 0 14px">${T.howTo}</p>
+  <div class="regs">${Object.keys(REG).map(k=>{const cs=C.filter(c=>c.reg===k),kn=cs.filter(c=>known.has(c.code)).length;
+    return `<button class="reg${k===lr?' on':''}" data-r="${k}"><b>${REG[k]}</b><span>${T.nC(cs.length,LESSONS[k].length)}</span><div class="bar"><i style="width:${kn/cs.length*100}%"></i></div><small>${T.knownOf(kn,cs.length)}</small></button>`}).join('')}</div>
+  <h2 class="lh">${REG[lr]}</h2>
+  <div class="lessons">${LESSONS[lr].map((codes,i)=>{const b=LS[lr+i];
+    return `<button class="les${i===nx?' next':''}${b>=80?' done':''}" data-i="${i}"><span class="ln">${T.lesson(i+1)}</span><span class="ls">${b!=null?(b>=80?'✓ ':'')+b+'%':(i===nx?T.start2+' →':'')}</span><span class="lf">${codes.map(k=>flagImg(k,'flag','')).join('')}</span><span class="lnames">${codes.map(k=>esc(BY[k].name)).join(', ')}</span></button>`}).join('')}</div>`;
+  $('#lhome').querySelector('.regs').onclick=e=>{const b=e.target.closest('.reg');if(!b)return;lr=b.dataset.r;store.set('atlas.lr',lr);renderLessons()};
+  $('#lhome').querySelector('.lessons').onclick=e=>{const b=e.target.closest('.les');if(b)startLesson(lr,+b.dataset.i)};
+}
+function startLesson(r,i,subset){
+  const all=LESSONS[r][i];
+  LN={r,i,all,codes:subset||all,retry:!!subset,phase:'study',k:0};
+  renderLessons();$('#lesson').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
+}
+function lessonQs(){
+  const qs=[];
+  for(const k of LN.codes){const canMap=MAP&&MAP.paths[k]&&!MAP.small[k];qs.push({t:'c2cap',c:k},{t:canMap&&Math.random()<.5?'map':'f2c',c:k})}
+  for(const q of qs){if(q.t==='map')continue;const field=q.t==='c2cap'?'cap':'name';
+    let pool=shuffle(LN.all.filter(x=>x!==q.c));if(pool.length<3)pool=pool.concat(shuffle(C.filter(x=>x.reg===LN.r&&!LN.all.includes(x.code)).map(x=>x.code)));
+    const o=[q.c];for(const x of pool){if(o.length>=4)break;if(BY[x][field]!==BY[q.c][field])o.push(x)}q.o=shuffle(o)}
+  return shuffle(qs);
+}
+function ensureSmap(){if(!smap&&MAP){smap=new MapView($('#smap'),code=>{if(LN&&LN.phase==='test'&&LN.cq&&LN.cq.t==='map'&&!LN.done)lessonAnswer(code)})}}
+function renderLesson(){
+  const L=LN,n=L.codes.length;
+  $('#lhd').innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><button class="btn" id="lback">← ${T.toLessons}</button><span class="muted">${REG[L.r]} · ${T.lesson(L.i+1)}${L.retry?' · '+T.retryShort:''}</span></div>
+  <div class="steps">${L.codes.map((_,j)=>`<i class="${L.phase==='study'?(j<L.k?'done':j===L.k?'on':''):'done'}"></i>`).join('')}<i class="t ${L.phase!=='study'?'on':''}"></i></div>`;
+  $('#lback').onclick=()=>{LN=null;renderLessons()};
+  $('#lfb').innerHTML='';$('#lft').innerHTML='';
+  ensureSmap();if(smap)smap.clear();$('#smap').classList.remove('pickable');
+  if(L.phase==='study'){
+    const c=BY[L.codes[L.k]];$('#smapw').hidden=!MAP;
+    $('#lbody').innerHTML=`${flagImg(c.code,'flag big',T.flag+c.name)}
+    <h2 class="cname">${esc(c.name)}</h2>
+    <dl><dt>${T.capital}</dt><dd>${esc(c.cap)}</dd><dt>${T.language}</dt><dd>${esc(c.lang)}</dd></dl>
+    <div class="tip"><b>${T.tip}</b>${esc(TIPS[c.code][LANG])}</div>
+    <details><summary>${T.more}</summary><div style="display:grid;gap:12px">${medalsHTML(c.code)}${bookHTML(c.code)}<p class="fact"><b>${T.fact}</b>${esc(c.fact)}</p></div></details>`;
+    $('#lft').innerHTML=`${L.k>0?`<button class="btn" id="lprev">← ${T.back2}</button>`:''}<button class="btn main" id="lnext">${L.k<n-1?T.next2+' →':T.checkNow+' →'}</button>`;
+    if($('#lprev'))$('#lprev').onclick=()=>{L.k--;renderLesson()};
+    $('#lnext').onclick=()=>{if(L.k<n-1){L.k++}else{L.phase='test';L.qs=lessonQs();L.qi=0;L.score=0;L.wrong=new Set();L.done=false}renderLesson();$('#lesson').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})};
+    if(smap)smap.show(c.code);
+    return;
+  }
+  if(L.phase==='test'){
+    const q=L.qs[L.qi],c=BY[q.c];L.cq=q;
+    const head=q.t==='f2c'?`<div class="q">${T.whose}</div>${flagImg(c.code,'flag qflag',T.flag)}`:q.t==='c2cap'?`<div class="q">${T.qc2cap(esc(c.name))}</div>`:`<div class="q">${T.where(esc(c.name))}</div><p class="muted">${T.tapHint}</p>`;
+    $('#lbody').innerHTML=`<div class="muted">${T.lessonQ(L.qi+1,L.qs.length)}</div><div class="bar" style="margin-top:8px"><i style="width:${L.qi/L.qs.length*100}%"></i></div>${head}${q.t==='map'?`<button class="btn" id="lgive">${T.give}</button>`:`<div class="opts">${q.o.map(k=>`<button class="opt" data-c="${k}">${esc(q.t==='c2cap'?BY[k].cap:BY[k].name)}</button>`).join('')}</div>`}`;
+    $('#smapw').hidden=!(MAP&&(q.t==='map'||L.done));
+    if(q.t==='map'&&smap){$('#smap').classList.add('pickable');smap.fitRegion(L.r);$('#lgive').onclick=()=>lessonAnswer(null)}
+    else{const o=$('#lbody .opts');if(o)o.onclick=e=>{const b=e.target.closest('.opt');if(b&&!L.done)lessonAnswer(b.dataset.c)}}
+    if(L.done)lessonAnswer(L.chosen,true);
+    return;
+  }
+  // results
+  $('#smapw').hidden=true;
+  const ok=L.codes.filter(k=>!L.wrong.has(k)),p=Math.round(L.score/L.qs.length*100);
+  if(!L.saved){L.saved=true;try{const d=new Date(),dk=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');const h=store.get('atlas.daily',{});const prev=h[dk];const nm=REG[L.r]+' · '+T.lesson(L.i+1)+(L.retry?' ('+T.retryShort+')':'');if(!prev||p>=prev.p)h[dk]={r:L.r,i:L.i,p,at:Date.now(),name:nm};store.set('atlas.daily',h);if(parent!==window)parent.postMessage({gd:'atlas-done',k:dk,p,name:nm},'*')}catch(e){}ok.forEach(k=>known.add(k));saveKnown();updProg();if(!L.retry){LS[L.r+L.i]=Math.max(LS[L.r+L.i]||0,p);store.set('atlas.lessons',LS)}}
+  const more=L.i+1<LESSONS[L.r].length;
+  $('#lbody').innerHTML=`<div class="big">${L.score} / ${L.qs.length}</div><h2 style="margin:8px 0">${T.msg[p===100?0:p>=80?1:p>=50?2:3]}</h2><p>${ok.length?T.lessonDone(ok.length,L.codes.length):T.lessonNone}</p>
+  ${L.wrong.size?`<h3>${T.missL}</h3><div class="miss">${[...L.wrong].map(k=>`<div class="mi">${flagImg(k,'flag','')}<span><b>${esc(BY[k].name)}</b><small>${esc(BY[k].cap)}</small></span></div>`).join('')}</div>`:''}`;
+  $('#lft').innerHTML=`${L.wrong.size?`<button class="btn main" id="lrep">${T.retryMiss}</button>`:''}${more?`<button class="btn${L.wrong.size?'':' main'}" id="lnx">${T.nextLesson} →</button>`:''}<button class="btn" id="lhome2">${T.toLessons}</button>`;
+  if($('#lrep'))$('#lrep').onclick=()=>startLesson(L.r,L.i,[...L.wrong]);
+  if($('#lnx'))$('#lnx').onclick=()=>startLesson(L.r,L.i+1);
+  $('#lhome2').onclick=()=>{LN=null;renderLessons()};
+}
+function lessonAnswer(code,replay){
+  const L=LN,q=L.qs[L.qi],c=BY[q.c];const ok=code===q.c;
+  if(!replay){L.done=true;L.chosen=code;if(ok)L.score++;else L.wrong.add(q.c);record(q.c,ok)}
+  if(q.t==='map'){if(smap){smap.clear();if(code&&!ok)smap.mark(code,'bad');smap.show(q.c,'ok')}}
+  else{$('#lbody').querySelectorAll('.opt').forEach(b=>{if(b.dataset.c===q.c)b.classList.add('ok');else if(b.dataset.c===code)b.classList.add('bad')});
+    $('#smapw').hidden=!MAP;if(smap){smap.clear();smap.show(q.c)}}
+  if($('#lgive'))$('#lgive').hidden=true;
+  $('#lfb').innerHTML=`<div class="fb"><strong style="color:var(${ok?'--ok':'--bad'})">${ok?T.right:T.wrong}</strong> <b>${esc(c.name)}</b> — ${T.capOf(esc(c.cap))}${ok?'':`<div class="tip" style="margin-top:10px"><b>${T.tip}</b>${esc(TIPS[c.code][LANG])}</div>`}</div>`;
+  $('#lft').innerHTML=`<button class="btn main" id="lqn">${L.qi+1<L.qs.length?T.nx:T.seeRes}</button>`;
+  const b=$('#lqn');b.onclick=()=>{L.done=false;L.chosen=null;if(++L.qi>=L.qs.length)L.phase='res';renderLesson()};if(!replay)b.focus({preventScroll:true});
+}
+
+/* ---------- trivia ---------- */
+let TV=null,tn='10',tp='all',tm='learn',tf='all',ti=0,tshow=false;
+let tk=new Set(store.get('atlas.tknown',[])),tst=store.get('atlas.tstat',{});
+const tvList=()=>TRIVIA.map((_,i)=>i).filter(i=>tf!=='new'||!tk.has(i));
+function tvMode(m){
+  tm=m;document.querySelectorAll('#tmode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('#tlearn').hidden=m!=='learn';$('#ttest').hidden=m!=='test';
+  if(m==='learn')tvLearn();else if($('#tplay').hidden&&$('#tres').hidden)tvSetup();
+}
+function tvLearn(){
+  chips($('#tfilt'),[['all',T.pAll],['new',T.fNew]],tf,v=>{tf=v;ti=0;tshow=false;tvLearn()});
+  const L=tvList(),C2=$('#tcard');
+  if(!L.length){C2.innerHTML=`<p class="q" style="font-size:20px">${T.allDone}</p>`;return}
+  if(ti>=L.length)ti=0;const i=L[ti],q=TRIVIA[i][LANG],kn=tk.has(i);
+  C2.innerHTML=`<div class="muted">${T.tcard(ti+1,L.length,tk.size)}</div><div class="q">${esc(q[0])}</div>
+  ${tshow?`<div class="fb"><strong style="font-size:22px">${esc(q[1][0])}</strong><p style="margin:8px 0 0">${esc(q[2])}</p></div>`:`<button class="btn main" id="tshowb">${T.showAns}</button>`}
+  <div class="row" style="margin-top:14px"><button class="btn" id="tprev" aria-label="${T.prev}">←</button><button class="btn" id="trnd">${T.rnd}</button><button class="btn" id="tnext" aria-label="${T.next}">→</button><button class="btn${kn?' done':''}" id="tknow">${kn?'✓ '+T.know:T.know}</button></div>`;
+  const mv=d=>{ti=(ti+d+L.length)%L.length;tshow=false;tvLearn()};
+  if($('#tshowb'))$('#tshowb').onclick=()=>{tshow=true;tvLearn()};
+  $('#tprev').onclick=()=>mv(-1);$('#tnext').onclick=()=>mv(1);
+  $('#trnd').onclick=()=>{ti=Math.random()*L.length|0;tshow=false;tvLearn()};
+  $('#tknow').onclick=()=>{kn?tk.delete(i):tk.add(i);store.set('atlas.tknown',[...tk]);if(tf==='new'&&!kn){tshow=false}tvLearn()};
+}
+$('#tmode').onclick=e=>{const b=e.target.closest('button');if(b)tvMode(b.dataset.m)};
+function tvSetup(){chips($('#tnum'),[['10','10'],['20','20'],['all',T.allQ]],tn,v=>tn=v);chips($('#tpool'),[['all',T.pAll],['known',T.pKnown],['err',T.pErr]],tp,v=>tp=v);$('#tmsg').textContent=''}
+function tvStart(){let items=shuffle(TRIVIA.map((_,i)=>i));
+  if(tp==='known')items=items.filter(i=>tk.has(i));if(tp==='err')items=items.filter(i=>tst[i]===0);
+  if(!items.length){$('#tmsg').textContent=tp==='known'?T.noKnownT:T.noErr;return}
+  if(tn!=='all')items=items.slice(0,+tn);TV={items,i:0,score:0,done:false};$('#tset').hidden=true;$('#tres').hidden=true;$('#tplay').hidden=false;tvAsk()}
+function tvAsk(){
+  const q=TRIVIA[TV.items[TV.i]][LANG];TV.done=false;TV.order=TV.order&&TV.order.i===TV.i?TV.order:{i:TV.i,o:shuffle([0,1,2,3])};
+  $('#tcount').textContent=T.tvq(TV.i+1,TV.items.length,TV.score);$('#tbar').style.width=(TV.i/TV.items.length*100)+'%';$('#tfb').innerHTML='';
+  $('#tbody').innerHTML=`<div class="q">${esc(q[0])}</div><div class="opts">${TV.order.o.map(k=>`<button class="opt" data-k="${k}">${esc(q[1][k])}</button>`).join('')}</div>`;
+  $('#tbody .opts').onclick=e=>{const b=e.target.closest('.opt');if(!b||TV.done)return;tvAnswer(b.dataset.k,true)};
+}
+function tvAnswer(k,count){
+  const q=TRIVIA[TV.items[TV.i]][LANG];const b=$(`#tbody .opt[data-k="${k}"]`);TV.done=true;TV.chosen=k;const ok=k==='0';if(count){if(ok)TV.score++;tst[TV.items[TV.i]]=ok?1:0;store.set('atlas.tstat',tst)}
+    $('#tbody').querySelectorAll('.opt').forEach(x=>{if(x.dataset.k==='0')x.classList.add('ok');else if(x===b)x.classList.add('bad')});
+    $('#tcount').textContent=T.tvq(TV.i+1,TV.items.length,TV.score);
+    $('#tfb').innerHTML=`<div class="fb"><strong style="color:var(${ok?'--ok':'--bad'})">${ok?T.right:T.wrong}</strong> <b>${esc(q[1][0])}</b><p style="margin:8px 0 0">${esc(q[2])}</p></div><div class="row" style="margin-top:12px"><button class="btn main" id="tnx">${TV.i+1<TV.items.length?T.nx:T.seeRes}</button></div>`;
+    const nx=$('#tnx');nx.onclick=()=>{TV.i++;TV.chosen=null;TV.i<TV.items.length?tvAsk():tvResults()};nx.focus({preventScroll:true});
+}
+function tvResults(){
+  $('#tplay').hidden=true;const R=$('#tres');R.hidden=false;const n=TV.i,p=n?Math.round(TV.score/n*100):0;
+  R.innerHTML=`<div class="big">${TV.score} / ${n}</div><h2 style="margin-top:8px">${T.msg[p===100?0:p>=80?1:p>=50?2:3]}</h2><div class="row" style="margin-top:18px"><button class="btn main" id="tagain">${T.again}</button></div>`;
+  $('#tagain').onclick=()=>{R.hidden=true;$('#tset').hidden=false;tvSetup()};
+}
+$('#tstart').onclick=tvStart;
+$('#tstop').onclick=()=>{if(TV.i>0||TV.done){if(TV.done)TV.i++;tvResults()}else{$('#tplay').hidden=true;$('#tset').hidden=false;tvSetup()}};
+
+/* ---------- views ---------- */
+function route(){
+  const v=location.hash==='#quiz'?'quiz':location.hash==='#trivia'?'trivia':'learn';
+  for(const k of ['learn','quiz','trivia']){$('#'+k).hidden=v!==k;$('#t-'+k).classList.toggle('on',v===k)}
+  if(v==='learn'){lmode(lm)}else if(v==='quiz'){if($('#qplay').hidden&&$('#qres').hidden)setupQuiz()}else tvMode(tm);
+}
+function setLang(l){
+  LANG=l;T=L10N[l];REG=T.reg;try{localStorage.setItem('atlas.lang',l)}catch(e){}
+  const code=C[cur].code;applyData();cur=C.indexOf(BY[code]);
+  document.documentElement.lang=l;document.title=T.title;
+  document.querySelectorAll('[data-i]').forEach(n=>n.textContent=T[n.dataset.i]);
+  $('#q').placeholder=T.search;
+  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
+  document.querySelectorAll('.zoom button').forEach((b,i)=>b.setAttribute('aria-label',[T.zin,T.zout,T.zall][i%3]));
+  updProg();learnChips();
+  if(!$('#qplay').hidden&&Q&&!Q.done)ask();
+  else if(!$('#qres').hidden&&Q)results();
+  if(!$('#tlearn').hidden)tvLearn();
+  if(TV&&!$('#tplay').hidden){const d=TV.done,k=TV.chosen;tvAsk();if(d&&k!=null)tvAnswer(k,false)}else if(TV&&!$('#tres').hidden)tvResults();
+  route();
+}
+document.querySelector('.lang').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.l!==LANG)setLang(b.dataset.l)};
+addEventListener('hashchange',route);
+setLang(LANG);
+loadFlags().then(ok=>{if(ok){route();if(Q&&!$('#qplay').hidden&&!Q.done)ask()}});
+loadMap().then(m=>{
+  MAP=m;
+  if(!m){$('#lmap').innerHTML=`<p class="muted" style="padding:20px">${T.mapfail}</p>`;return}
+  lmap=new MapView($('#lmap'),code=>{if(BY[code]&&C[cur].code!==code){cur=C.indexOf(BY[code]);renderCard();renderGrid()}});
+  if(!$('#learn').hidden){if(lm==='all')lmap.show(C[cur].code);else renderLessons()}
+  if(!$('#quiz').hidden&&$('#qplay').hidden)setupQuiz();
+});
+}
+
+;(()=>{const inFrame=parent!==window;if(!inFrame){const b=document.getElementById('gdback');if(b)b.hidden=false}else{let last=0;const send=()=>{const h=document.documentElement.scrollHeight;if(Math.abs(h-last)>4){last=h;parent.postMessage({gd:'h',h},'*')}};new ResizeObserver(send).observe(document.body);setInterval(send,1000)}})();
+</script>
+</body>
+</html>
